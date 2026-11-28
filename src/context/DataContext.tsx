@@ -527,7 +527,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
 
       const commQ =
-        isAdmin || isFinance
+        isSuperAdmin
           ? collection(db, 'commissions')
           : query(collection(db, 'commissions'), where('salesRepUid', '==', uid));
       unsubs.push(
@@ -1461,7 +1461,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // A commission becomes a company expense only when the Super Admin records it as paid.
       // The deterministic expense ID prevents duplicate expense entries on repeat clicks.
       if (requestedPayment > 0) {
-        const expenseId = `EXP-COM-${commissionId}`;
+        const expenseId = makeDocId('EXP');
         const expense: Expense = {
           id: expenseId,
           expenseCode: expenseId,
