@@ -160,6 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             department: invite.department,
             position: invite.position,
             role: invite.role as StaffRole,
+            additionalRoles: invite.additionalRoles || [],
             employmentStatus: 'active',
             bankName: invite.bankName || '',
             bankAccountNumber: invite.bankAccountNumber || '',
@@ -175,6 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             department: newStaff.department,
             position: newStaff.position,
             role: newStaff.role,
+            additionalRoles: newStaff.additionalRoles || [],
             employmentStatus: 'active',
             updatedAt: now,
           };
@@ -395,12 +397,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ? staffProfile?.role || null
       : null;
 
-  const isSuperAdmin = role === 'super_admin';
-  const isAdmin = isSuperAdmin || role === 'admin';
-  const isFinance = isAdmin || role === 'finance';
-  const isSales = role === 'sales';
-  const isDeveloper = role === 'developer';
-  const isSupport = role === 'support';
+  const assignedRoles = new Set<StaffRole>([...(role ? [role] : []), ...(staffProfile?.additionalRoles || [])]);
+  const isSuperAdmin = assignedRoles.has('super_admin');
+  const isAdmin = isSuperAdmin || assignedRoles.has('admin');
+  const isFinance = isAdmin || assignedRoles.has('finance');
+  const isSales = assignedRoles.has('sales');
+  const isDeveloper = assignedRoles.has('developer');
+  const isSupport = assignedRoles.has('support');
   const isActiveStaff = isActive && role !== null;
   const isCustomerOnly = Boolean(firebaseUser && !staffProfile && !isBootstrappedEmail);
 
