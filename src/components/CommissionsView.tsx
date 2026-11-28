@@ -6,12 +6,14 @@ import { Commission } from '../types/visibyl';
 import { formatDate, formatNaira } from '../utils/formatters';
 
 export const CommissionsView: React.FC = () => {
-  const { isAdmin, isFinance } = useAuth();
-  const { customers, payments, commissions, settings, updateCommissionPayout } = useData();
+  const { isAdmin, isFinance, isSuperAdmin } = useAuth();
+  const { customers, payments, commissions, settings, updateCommissionPayout, staffMembers, staffSalaries, recordStaffSalaryPayment } = useData();
 
   const [payingCommission, setPayingCommission] = useState<Commission | null>(null);
   const [payoutRef, setPayoutRef] = useState('');
   const [saving, setSaving] = useState(false);
+  const [salaryForm, setSalaryForm] = useState({ staffUid: '', period: new Date().toISOString().slice(0, 7), salaryAmount: '', paymentAmount: '', paymentReference: '' });
+  const [salaryMessage, setSalaryMessage] = useState('');
 
   const repSummaries = useMemo(() => {
     const map = new Map<
@@ -90,6 +92,17 @@ export const CommissionsView: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => b.commissionEarned - a.commissionEarned);
   }, [customers, payments, commissions]);
 
+  const handleSalaryPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true); setSalaryMessage('');
+    try {
+      await recordStaffSalaryPayment({ staffUid: salaryForm.staffUid, period: salaryForm.period, salaryAmount: Number(salaryForm.salaryAmount), paymentAmount: Number(salaryForm.paymentAmount), paymentReference: salaryForm.paymentReference });
+      setSalaryMessage('Salary payment saved. The staff dashboard has been updated and an email notification was requested.');
+      setSalaryForm((prev) => ({ ...prev, paymentAmount: '', paymentReference: '' }));
+    } catch (error) { setSalaryMessage(error instanceof Error ? error.message : 'Unable to save salary payment.'); }
+    finally { setSaving(false); }
+  };
+
   const handleMarkPaid = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payingCommission) return;
@@ -108,14 +121,45 @@ export const CommissionsView: React.FC = () => {
       <div>
         <h2 className="text-xl font-bold text-slate-900">Sales Commissions</h2>
         <p className="text-sm text-slate-500 mt-0.5">
-          Company rule:{' '}
+          Deal commission rule:{' '}
           <span className="font-semibold text-slate-800">
             {settings.commissionMode === 'percentage'
-              ? `${settings.defaultCommissionRate}% of confirmed customer payments`
+              ? `${settings.defaultCommissionRate}% of the closed deal value`
               : `${formatNaira(settings.defaultFixedCommission)} fixed per confirmed payment`}
           </span>
         </p>
       </div>
+
+      {isSuperAdmin && (
+        <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Staff Salary Management</h3>
+            <p className="text-xs text-slate-500 mt-1">Record monthly salaries and part-payments. Paid and outstanding balances sync to the staff member's dashboard.</p>
+          </div>
+          {salaryMessage && <p className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-xs text-blue-900">{salaryMessage}</p>}
+          <form onSubmit={handleSalaryPayment} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <label className="text-xs font-semibold text-slate-700">Staff member
+              <select required value={salaryForm.staffUid} onChange={(e) => { const found = staffSalaries.find((x) => x.staffUid === e.target.value && x.period === salaryForm.period); setSalaryForm((p) => ({ ...p, staffUid: e.target.value, salaryAmount: found ? String(found.salaryAmount) : '' })); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">Select staff</option>{staffMembers.map((m) => <option key={m.uid} value={m.uid}>{m.fullName}</option>)}</select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Salary month
+              <input required type="month" value={salaryForm.period} onChange={(e) => { const found = staffSalaries.find((x) => x.staffUid === salaryForm.staffUid && x.period === e.target.value); setSalaryForm((p) => ({ ...p, period: e.target.value, salaryAmount: found ? String(found.salaryAmount) : '' })); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Monthly salary (₦)
+              <input required min="1" type="number" value={salaryForm.salaryAmount} onChange={(e) => setSalaryForm((p) => ({ ...p, salaryAmount: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. 150000" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Amount paying now (₦)
+              <input required min="1" type="number" value={salaryForm.paymentAmount} onChange={(e) => setSalaryForm((p) => ({ ...p, paymentAmount: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Amount paid" />
+            </label>
+            <div className="flex gap-2">
+              <input required value={salaryForm.paymentReference} onChange={(e) => setSalaryForm((p) => ({ ...p, paymentReference: e.target.value }))} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Payment reference" />
+              <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Record'}</button>
+            </div>
+          </form>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs"><thead><tr className="border-b bg-slate-50 text-slate-500"><th className="p-3">Staff</th><th className="p-3">Month</th><th className="p-3 text-right">Salary</th><th className="p-3 text-right">Paid</th><th className="p-3 text-right">Balance</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{staffSalaries.map((s) => <tr key={s.id}><td className="p-3 font-semibold">{s.staffName}</td><td className="p-3">{s.period}</td><td className="p-3 text-right">{formatNaira(s.salaryAmount)}</td><td className="p-3 text-right text-emerald-700">{formatNaira(s.amountPaid)}</td><td className="p-3 text-right font-bold text-amber-700">{formatNaira(Math.max(0, s.salaryAmount - s.amountPaid))}</td><td className="p-3">{s.amountPaid >= s.salaryAmount ? 'Paid' : s.amountPaid > 0 ? 'Part-paid' : 'Unpaid'}</td></tr>)}{staffSalaries.length === 0 && <tr><td colSpan={6} className="p-5 text-center text-slate-500">No salary payments recorded yet.</td></tr>}</tbody></table>
+          </div>
+        </section>
+      )}
 
       {/* Per-Salesperson Breakdown */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -165,7 +209,7 @@ export const CommissionsView: React.FC = () => {
           <div className="p-10 text-center">
             <BadgePercent className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-sm font-semibold text-slate-700">No commissions accrued yet</p>
-            <p className="text-xs text-slate-500 mt-1">Commissions generate automatically when Admin confirms a customer payment.</p>
+            <p className="text-xs text-slate-500 mt-1">Commissions are calculated automatically from the agreed value of each closed deal.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
