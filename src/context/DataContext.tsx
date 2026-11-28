@@ -1605,7 +1605,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: input.department,
       position: input.position.trim(),
       role: input.role,
-      additionalRoles: input.additionalRoles || [],
+      additionalRoles: (input.additionalRoles || []).filter((role) => role !== input.role),
       bankName: input.bankName?.trim() || '',
       bankAccountNumber: input.bankAccountNumber?.trim() || '',
       bankAccountName: input.bankAccountName?.trim() || '',
