@@ -268,7 +268,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // ===================
   // DEVELOPER DASHBOARD (No Confidential Financials)
   // ===================
-  if (isDeveloper && !isAdmin && !isFinance && !isSales) {
+  if (isDeveloper && !isAdmin && !isFinance && !isSales && !isSupport) {
     const devProjects = projects;
     const activeDev = devProjects.filter((p) => !['Completed', 'Cancelled'].includes(p.status)).length;
     const reviewDev = devProjects.filter((p) => p.status === 'Under Review').length;
@@ -718,6 +718,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Paid to Me</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(salaryPaidTotal)}</p></div>
             <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Outstanding</p><p className="mt-1 text-xl font-bold text-amber-700">{formatNaira(salaryOutstandingTotal)}</p></div>
           </>}
+          {mySalaryRecords.length > 0 && <div className="sm:col-span-2 lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden"><div className="px-4 py-3 border-b border-slate-200 text-xs font-bold">My Monthly Salary Records</div><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="bg-slate-50 text-slate-500"><th className="p-3">Month</th><th className="p-3 text-right">Salary</th><th className="p-3 text-right">Paid</th><th className="p-3 text-right">Outstanding</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{mySalaryRecords.map((item) => <tr key={item.id}><td className="p-3">{item.period}</td><td className="p-3 text-right">{formatNaira(item.salaryAmount)}</td><td className="p-3 text-right text-emerald-700">{formatNaira(item.amountPaid)}</td><td className="p-3 text-right text-amber-700">{formatNaira(Math.max(0, item.salaryAmount - item.amountPaid))}</td><td className="p-3">{item.amountPaid >= item.salaryAmount ? 'Paid' : item.amountPaid > 0 ? 'Part-paid' : 'Unpaid'}</td></tr>)}</tbody></table></div></div>}
         </section>
       )}
 
