@@ -44,6 +44,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     payments,
     expenses,
     commissions,
+    staffSalaries,
     staffPublic,
     updateProjectDeveloper,
     addProjectDeliverable,
@@ -583,11 +584,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // ===================
   // SUPER ADMIN / ADMIN / FINANCE / SALES DASHBOARD
   // ===================
-  const myCommissions = commissions.filter((c) => !isSales || c.salesRepUid === firebaseUser?.uid);
+  const myCommissions = commissions.filter((c) => isSales && !isSuperAdmin ? c.salesRepUid === firebaseUser?.uid : isSuperAdmin && isSales ? c.salesRepUid === firebaseUser?.uid : true);
   const commissionEarned = myCommissions.reduce((s, c) => s + c.commissionAmount, 0);
   const commissionPaid = myCommissions
     .filter((c) => c.payoutStatus === 'paid')
     .reduce((s, c) => s + c.commissionAmount, 0);
+  const mySalaryRecords = staffSalaries.filter((item) => item.staffUid === firebaseUser?.uid);
+  const salaryPaidTotal = mySalaryRecords.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
+  const salaryOutstandingTotal = mySalaryRecords.reduce((sum, item) => sum + Math.max(0, Number(item.salaryAmount || 0) - Number(item.amountPaid || 0)), 0);
 
   return (
     <div className="space-y-6">
@@ -703,6 +707,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </>
         )}
       </div>
+
+      {(isSales || mySalaryRecords.length > 0) && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {isSales && <>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Deal Commission Earned</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(commissionEarned)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Commission Paid</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(commissionPaid)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Commission Outstanding</p><p className="mt-1 text-xl font-bold text-amber-700">{formatNaira(Math.max(0, commissionEarned - commissionPaid))}</p></div>
+          </>}
+          {mySalaryRecords.length > 0 && <>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Paid to Me</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(salaryPaidTotal)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Outstanding</p><p className="mt-1 text-xl font-bold text-amber-700">{formatNaira(salaryOutstandingTotal)}</p></div>
+          </>}
+        </section>
+      )}
 
       {/* Customer Outstanding Balance Register — reconciled to existing records */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
