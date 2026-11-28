@@ -106,7 +106,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     try {
       await updateStaffStatusAndRole(editingStaff.uid, {
         role: editForm.role,
-        additionalRoles: editForm.additionalRoles,
+        additionalRoles: editForm.additionalRoles.filter((role) => role !== editForm.role),
         department: editForm.department,
         position: editForm.position,
         employmentStatus: editForm.employmentStatus,
