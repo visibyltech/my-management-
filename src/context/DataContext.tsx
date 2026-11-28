@@ -223,6 +223,7 @@ interface DataContextValue {
     department: string;
     position: string;
     role: Exclude<StaffRole, 'super_admin'>;
+    additionalRoles?: StaffRole[];
     bankName?: string;
     bankAccountNumber?: string;
     bankAccountName?: string;
@@ -232,6 +233,7 @@ interface DataContextValue {
     updates: {
       employmentStatus?: EmploymentStatus;
       role?: StaffRole;
+      additionalRoles?: StaffRole[];
       department?: string;
       position?: string;
       commissionRateOverride?: number;
@@ -1516,6 +1518,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: input.department,
       position: input.position.trim(),
       role: input.role,
+      additionalRoles: input.additionalRoles || [],
       bankName: input.bankName?.trim() || '',
       bankAccountNumber: input.bankAccountNumber?.trim() || '',
       bankAccountName: input.bankAccountName?.trim() || '',
@@ -1564,6 +1567,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: updated.department,
       position: updated.position,
       role: updated.role,
+      additionalRoles: updated.additionalRoles || [],
       employmentStatus: updated.employmentStatus,
       updatedAt: now,
     };
@@ -1626,6 +1630,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: updated.department,
       position: updated.position,
       role: updated.role,
+      additionalRoles: updated.additionalRoles || [],
       employmentStatus: updated.employmentStatus,
       updatedAt: now,
     };
