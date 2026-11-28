@@ -268,7 +268,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // ===================
   // DEVELOPER DASHBOARD (No Confidential Financials)
   // ===================
-  if (isDeveloper) {
+  if (isDeveloper && !isAdmin && !isFinance && !isSales) {
     const devProjects = projects;
     const activeDev = devProjects.filter((p) => !['Completed', 'Cancelled'].includes(p.status)).length;
     const reviewDev = devProjects.filter((p) => p.status === 'Under Review').length;
