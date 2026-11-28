@@ -44,6 +44,7 @@ export const CommissionsView: React.FC = () => {
         outstandingCommission: 0,
       };
       entry.customersCount += 1;
+      if (Number(c.agreedProjectAmount || 0) > 0) entry.successfulSalesCount += 1;
       map.set(c.salesRepUid, entry);
     });
 
