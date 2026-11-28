@@ -34,7 +34,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { firebaseUser, staffProfile, isAdmin, isFinance, isSales, isDeveloper, isSuperAdmin } = useAuth();
+  const { firebaseUser, staffProfile, isAdmin, isFinance, isSales, isDeveloper, isSuperAdmin, isSupport } = useAuth();
   const {
     customers,
     projects,
