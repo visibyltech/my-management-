@@ -82,11 +82,9 @@ export const CommissionsView: React.FC = () => {
         outstandingCommission: 0,
       };
       entry.commissionEarned += cm.commissionAmount;
-      if (cm.payoutStatus === 'paid') {
-        entry.commissionPaid += cm.commissionAmount;
-      } else {
-        entry.outstandingCommission += cm.commissionAmount;
-      }
+      const paidAmount = Number(cm.amountPaid ?? (cm.payoutStatus === 'paid' ? cm.commissionAmount : 0));
+      entry.commissionPaid += paidAmount;
+      entry.outstandingCommission += Math.max(0, cm.commissionAmount - paidAmount);
       map.set(cm.salesRepUid, entry);
     });
 
