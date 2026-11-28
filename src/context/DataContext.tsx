@@ -401,7 +401,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     // Projects & Onboarding Forms
-    if (isDeveloper) {
+    if (isDeveloper && !isAdmin && !isFinance && !isSales && !isSupport) {
       unsubs.push(
         onSnapshot(
           query(collection(db, 'projects'), where('developerUid', '==', uid)),
