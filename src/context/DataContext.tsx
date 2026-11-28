@@ -1505,7 +1505,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!member) throw new Error('Staff member not found.');
     const salaryAmount = Math.max(0, Number(input.salaryAmount));
     const paymentAmount = Math.max(0, Number(input.paymentAmount));
-    if (!input.period || !/^\\d{4}-\\d{2}$/.test(input.period)) throw new Error('Choose a valid salary month.');
+    if (!input.period || !/^\d{4}-\d{2}$/.test(input.period)) throw new Error('Choose a valid salary month.');
     if (salaryAmount <= 0 || paymentAmount <= 0) throw new Error('Salary and payment amounts must be greater than zero.');
     const id = `SAL-${input.staffUid}-${input.period}`;
     const existing = staffSalaries.find((item) => item.id === id);
