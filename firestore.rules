@@ -61,26 +61,26 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSuperAdmin() || (
-        isActiveStaff() && staffData().role == 'admin'
+        isActiveStaff() && (staffData().role == 'admin' || ('additionalRoles' in staffData() && 'admin' in staffData().additionalRoles))
       );
     }
 
     function isFinance() {
       return isAdmin() || (
-        isActiveStaff() && staffData().role == 'finance'
+        isActiveStaff() && (staffData().role == 'finance' || ('additionalRoles' in staffData() && 'finance' in staffData().additionalRoles))
       );
     }
 
     function isSales() {
-      return isActiveStaff() && staffData().role == 'sales';
+      return isActiveStaff() && (staffData().role == 'sales' || ('additionalRoles' in staffData() && 'sales' in staffData().additionalRoles));
     }
 
     function isSupport() {
-      return isActiveStaff() && staffData().role == 'support';
+      return isActiveStaff() && (staffData().role == 'support' || ('additionalRoles' in staffData() && 'support' in staffData().additionalRoles));
     }
 
     function isDeveloper() {
-      return isActiveStaff() && staffData().role == 'developer';
+      return isActiveStaff() && (staffData().role == 'developer' || ('additionalRoles' in staffData() && 'developer' in staffData().additionalRoles));
     }
 
     function isNonDevStaff() {
@@ -128,7 +128,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'uid', 'staffCode', 'fullName', 'email', 'phone', 'department', 'position',
-          'role', 'employmentStatus', 'bankName', 'bankAccountNumber', 'bankAccountName',
+          'role', 'additionalRoles', 'employmentStatus', 'bankName', 'bankAccountNumber', 'bankAccountName',
           'commissionRateOverride', 'inviteId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -139,6 +139,7 @@ service cloud.firestore {
         data.department is string && data.department.size() >= 2 && data.department.size() <= 80 &&
         data.position is string && data.position.size() >= 2 && data.position.size() <= 80 &&
         data.role in ['super_admin', 'admin', 'sales', 'developer', 'finance', 'support'] &&
+        (!('additionalRoles' in data) || (data.additionalRoles is list && data.additionalRoles.size() <= 5 && data.additionalRoles.hasOnly(['admin', 'sales', 'developer', 'finance', 'support']))) &&
         data.employmentStatus in ['pending', 'active', 'suspended', 'revoked'] &&
         (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
         (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 20)) &&
@@ -151,7 +152,7 @@ service cloud.firestore {
 
     function isValidStaffPublic(data) {
       return data.keys().hasAll([
-          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'employmentStatus', 'updatedAt'
+          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'additionalRoles', 'employmentStatus', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'employmentStatus', 'updatedAt'
@@ -162,6 +163,7 @@ service cloud.firestore {
         data.department is string && data.department.size() <= 80 &&
         data.position is string && data.position.size() <= 80 &&
         data.role in ['super_admin', 'admin', 'sales', 'developer', 'finance', 'support'] &&
+        (!('additionalRoles' in data) || (data.additionalRoles is list && data.additionalRoles.size() <= 5 && data.additionalRoles.hasOnly(['admin', 'sales', 'developer', 'finance', 'support']))) &&
         data.employmentStatus in ['pending', 'active', 'suspended', 'revoked'] &&
         data.updatedAt is string && data.updatedAt.size() <= 64;
     }
@@ -173,7 +175,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'staffCode', 'fullName', 'email', 'phone', 'department', 'position',
-          'role', 'bankName', 'bankAccountNumber', 'bankAccountName',
+          'role', 'additionalRoles', 'bankName', 'bankAccountNumber', 'bankAccountName',
           'status', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -184,6 +186,7 @@ service cloud.firestore {
         data.department is string && data.department.size() <= 80 &&
         data.position is string && data.position.size() <= 80 &&
         data.role in ['admin', 'sales', 'developer', 'finance', 'support'] &&
+        (!('additionalRoles' in data) || (data.additionalRoles is list && data.additionalRoles.size() <= 5 && data.additionalRoles.hasOnly(['admin', 'sales', 'developer', 'finance', 'support']))) &&
         (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
         (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 20)) &&
         (!('bankAccountName' in data) || (data.bankAccountName is string && data.bankAccountName.size() <= 120)) &&
