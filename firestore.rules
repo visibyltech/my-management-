@@ -763,9 +763,15 @@ service cloud.firestore {
         (isActiveStaff() && resource.data.salesRepUid == request.auth.uid);
       allow list: if isSuperAdmin() ||
         (isActiveStaff() && resource.data.salesRepUid == request.auth.uid);
-      allow create, update: if isSuperAdmin() &&
-        isValidCommission(incoming()) &&
-        incoming().id == commissionId;
+      allow create: if isValidCommission(incoming()) && incoming().id == commissionId && (
+        isSuperAdmin() || (isSales() && incoming().salesRepUid == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId)) &&
+          getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.salesRepUid == request.auth.uid &&
+          incoming().confirmedPaymentAmount == getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.agreedProjectAmount &&
+          incoming().commissionRate == get(/databases/$(database)/documents/settings/company).data.defaultCommissionRate &&
+          incoming().commissionAmount == math.round(incoming().confirmedPaymentAmount * incoming().commissionRate / 100))
+      );
+      allow update: if isSuperAdmin() && isValidCommission(incoming()) && incoming().id == existing().id;
       allow delete: if false;
     }
 
