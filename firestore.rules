@@ -152,10 +152,10 @@ service cloud.firestore {
 
     function isValidStaffPublic(data) {
       return data.keys().hasAll([
-          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'additionalRoles', 'employmentStatus', 'updatedAt'
+          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'employmentStatus', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'employmentStatus', 'updatedAt'
+          'uid', 'staffCode', 'fullName', 'department', 'position', 'role', 'additionalRoles', 'employmentStatus', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
         data.staffCode is string && data.staffCode.size() <= 32 &&
