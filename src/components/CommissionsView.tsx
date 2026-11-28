@@ -220,8 +220,8 @@ export const CommissionsView: React.FC = () => {
                   <th className="py-3 px-4">Customer / Project</th>
                   <th className="py-3 px-4 text-right">Confirmed Payment</th>
                   <th className="py-3 px-4 text-right">Commission</th>
-                  <th className="py-3 px-4 text-right">Paid / Balance</th>
                   <th className="py-3 px-4">Payout Status</th>
+                  <th className="py-3 px-4 text-right">Paid / Balance</th>
                   {(isAdmin || isFinance) && <th className="py-3 px-5 text-right">Actions</th>}
                 </tr>
               </thead>
@@ -276,7 +276,7 @@ export const CommissionsView: React.FC = () => {
                             onClick={() => {
                               setPayingCommission(cm);
                               setPayoutRef('');
-                              setPayoutAmount(String(Math.max(0, payingCommission.commissionAmount - Number(payingCommission.amountPaid ?? (payingCommission.payoutStatus === 'paid' ? payingCommission.commissionAmount : 0)))));
+                              setPayoutAmount(String(Math.max(0, cm.commissionAmount - Number(cm.amountPaid ?? (cm.payoutStatus === 'paid' ? cm.commissionAmount : 0)))));
                             }}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
                           >
