@@ -218,7 +218,7 @@ export const CommissionsView: React.FC = () => {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
                   <th className="py-3 px-5">Sales Rep</th>
                   <th className="py-3 px-4">Customer / Project</th>
-                  <th className="py-3 px-4 text-right">Confirmed Payment</th>
+                  <th className="py-3 px-4 text-right">Deal Value</th>
                   <th className="py-3 px-4 text-right">Commission</th>
                   <th className="py-3 px-4">Payout Status</th>
                   <th className="py-3 px-4 text-right">Paid / Balance</th>
