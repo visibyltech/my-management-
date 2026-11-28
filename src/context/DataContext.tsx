@@ -32,6 +32,7 @@ import {
   StaffInvite,
   StaffMember,
   StaffPublic,
+  StaffSalary,
   StaffRole,
   EmploymentStatus,
   UploadedAttachment,
@@ -79,6 +80,7 @@ interface DataContextValue {
   invoices: Invoice[];
   payments: Payment[];
   commissions: Commission[];
+  staffSalaries: StaffSalary[];
   expenses: Expense[];
   staffMembers: StaffMember[];
   staffPublic: StaffPublic[];
@@ -204,6 +206,7 @@ interface DataContextValue {
     payoutStatus: 'approved' | 'paid',
     payoutReference?: string
   ) => Promise<void>;
+  recordStaffSalaryPayment: (input: { staffUid: string; period: string; salaryAmount: number; paymentAmount: number; paymentReference: string }) => Promise<void>;
 
   createExpense: (input: {
     description: string;
@@ -277,6 +280,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [staffSalaries, setStaffSalaries] = useState<StaffSalary[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [staffPublic, setStaffPublic] = useState<StaffPublic[]>([]);
@@ -297,6 +301,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setInvoices([]);
       setPayments([]);
       setCommissions([]);
+      setStaffSalaries([]);
       setExpenses([]);
       setStaffMembers([]);
       setStaffPublic([]);
@@ -557,6 +562,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           collection(db, 'staff'),
           (snap) => setStaffMembers(snap.docs.map((d) => d.data() as StaffMember)),
           (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
+        )
+      );
+    }
+
+    if (isSuperAdmin) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'staffSalaries'),
+          (snap) => setStaffSalaries(snap.docs.map((d) => d.data() as StaffSalary).sort((a, b) => b.period.localeCompare(a.period))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'staffSalaries')
         )
       );
     }
@@ -1470,6 +1485,64 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const recordStaffSalaryPayment: DataContextValue['recordStaffSalaryPayment'] = async (input) => {
+    if (!isSuperAdmin) throw new Error('Only Super Admin can record salary payments.');
+    const member = staffMembers.find((item) => item.uid === input.staffUid);
+    if (!member) throw new Error('Staff member not found.');
+    const salaryAmount = Math.max(0, Number(input.salaryAmount));
+    const paymentAmount = Math.max(0, Number(input.paymentAmount));
+    if (!input.period || !/^\\d{4}-\\d{2}$/.test(input.period)) throw new Error('Choose a valid salary month.');
+    if (salaryAmount <= 0 || paymentAmount <= 0) throw new Error('Salary and payment amounts must be greater than zero.');
+    const id = `SAL-${input.staffUid}-${input.period}`;
+    const existing = staffSalaries.find((item) => item.id === id);
+    const alreadyPaid = existing?.amountPaid || 0;
+    if (existing && existing.salaryAmount !== salaryAmount) throw new Error('This month already has a salary record. Edit the existing salary amount before recording another payment.');
+    if (alreadyPaid + paymentAmount > salaryAmount) throw new Error('Payment exceeds the remaining salary balance.');
+    const now = new Date().toISOString();
+    const nextPaid = alreadyPaid + paymentAmount;
+    const salary: StaffSalary = {
+      id, staffUid: member.uid, staffName: member.fullName, staffEmail: member.email,
+      period: input.period, salaryAmount, amountPaid: nextPaid,
+      paymentReference: input.paymentReference.trim(),
+      paidAt: nextPaid >= salaryAmount ? now : existing?.paidAt || '',
+      createdByUid: existing?.createdByUid || actorUid,
+      createdAt: existing?.createdAt || now, updatedAt: now,
+    };
+    const expenseId = makeDocId('EXP');
+    const expense: Expense = {
+      id: expenseId, expenseCode: generateExpenseCode(),
+      description: `Salary payment — ${member.fullName} — ${input.period}`,
+      category: 'Staff Salary Payout', amount: paymentAmount, expenseDate: todayISO(),
+      paymentMethod: 'Bank Transfer', responsiblePerson: member.fullName,
+      receiptUrl: '', receiptName: '', recordedByUid: actorUid, recordedByName: actorName,
+      createdAt: now, updatedAt: now,
+    };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'staffSalaries', id), salary);
+      batch.set(doc(db, 'expenses', expenseId), expense);
+      appendLogAndNotif(batch, {
+        action: 'paid', entityType: 'salary', entityId: id,
+        summary: `Recorded salary payment of ₦${paymentAmount.toLocaleString('en-NG')} for ${member.fullName} (${input.period}). Total paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${salaryAmount.toLocaleString('en-NG')}.`,
+      }, {
+        targetRole: 'staff', targetUid: member.uid, type: 'salary_paid', title: 'Salary Payment Recorded',
+        message: `A salary payment of ₦${paymentAmount.toLocaleString('en-NG')} for ${input.period} has been recorded. Paid so far: ₦${nextPaid.toLocaleString('en-NG')} of ₦${salaryAmount.toLocaleString('en-NG')}.`,
+        entityType: 'salary', entityId: id,
+      });
+      await batch.commit();
+      if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const response = await fetch('/api/send-notification', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ event: 'salary_paid', staffName: member.fullName, staffEmail: member.email, salaryAmount, commissionAmount: paymentAmount, salaryPeriod: input.period, commissionReference: input.paymentReference.trim() }),
+          });
+          if (!response.ok) console.warn('Salary saved, but email notification failed:', await response.json().catch(() => ({})));
+        } catch (emailError) { console.warn('Salary saved, but email notification could not be sent:', emailError); }
+      }
+    } catch (error) { handleFirestoreError(error, OperationType.WRITE, `staffSalaries/${id}`); }
+  };
+
   const createExpense: DataContextValue['createExpense'] = async (input) => {
     const now = new Date().toISOString();
     const id = makeDocId('EXP');
@@ -1708,6 +1781,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         invoices,
         payments,
         commissions,
+        staffSalaries,
         expenses,
         staffMembers,
         staffPublic,
@@ -1736,6 +1810,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         recordPayment,
         verifyPayment,
         updateCommissionPayout,
+        recordStaffSalaryPayment,
         createExpense,
         inviteStaff,
         updateStaffStatusAndRole,
