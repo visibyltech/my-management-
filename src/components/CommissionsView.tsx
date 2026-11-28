@@ -11,6 +11,7 @@ export const CommissionsView: React.FC = () => {
 
   const [payingCommission, setPayingCommission] = useState<Commission | null>(null);
   const [payoutRef, setPayoutRef] = useState('');
+  const [payoutAmount, setPayoutAmount] = useState('');
   const [saving, setSaving] = useState(false);
   const [salaryForm, setSalaryForm] = useState({ staffUid: '', period: new Date().toISOString().slice(0, 7), salaryAmount: '', paymentAmount: '', paymentReference: '' });
   const [salaryMessage, setSalaryMessage] = useState('');
@@ -108,9 +109,10 @@ export const CommissionsView: React.FC = () => {
     if (!payingCommission) return;
     setSaving(true);
     try {
-      await updateCommissionPayout(payingCommission.id, 'paid', payoutRef);
+      await updateCommissionPayout(payingCommission.id, 'paid', payoutRef, Number(payoutAmount));
       setPayingCommission(null);
       setPayoutRef('');
+      setPayoutAmount('');
     } finally {
       setSaving(false);
     }
@@ -220,6 +222,7 @@ export const CommissionsView: React.FC = () => {
                   <th className="py-3 px-4">Customer / Project</th>
                   <th className="py-3 px-4 text-right">Confirmed Payment</th>
                   <th className="py-3 px-4 text-right">Commission</th>
+                  <th className="py-3 px-4 text-right">Paid / Balance</th>
                   <th className="py-3 px-4">Payout Status</th>
                   {(isAdmin || isFinance) && <th className="py-3 px-5 text-right">Actions</th>}
                 </tr>
@@ -259,6 +262,7 @@ export const CommissionsView: React.FC = () => {
                       )}
                       {cm.paidAt && <p className="text-[10px] text-slate-400">{formatDate(cm.paidAt)}</p>}
                     </td>
+                    <td className="py-3.5 px-4 text-right font-mono-tabular"><span className="text-emerald-700">{formatNaira(Number(cm.amountPaid ?? (cm.payoutStatus === 'paid' ? cm.commissionAmount : 0)))}</span><p className="text-amber-700">Left: {formatNaira(Math.max(0, cm.commissionAmount - Number(cm.amountPaid ?? (cm.payoutStatus === 'paid' ? cm.commissionAmount : 0))))}</p></td>
                     {(isAdmin || isFinance) && (
                       <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-2">
                         {cm.payoutStatus === 'unpaid' && (
@@ -274,6 +278,7 @@ export const CommissionsView: React.FC = () => {
                             onClick={() => {
                               setPayingCommission(cm);
                               setPayoutRef('');
+                              setPayoutAmount(String(Math.max(0, payingCommission.commissionAmount - Number(payingCommission.amountPaid ?? (payingCommission.payoutStatus === 'paid' ? payingCommission.commissionAmount : 0)))));
                             }}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
                           >
@@ -304,8 +309,12 @@ export const CommissionsView: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                 <p className="font-bold text-slate-900">{payingCommission.salesRepName}</p>
                 <p className="text-slate-600 mt-0.5 font-mono-tabular">
-                  Payout Amount: <strong className="text-[#0144D8]">{formatNaira(payingCommission.commissionAmount)}</strong>
+                  Outstanding: <strong className="text-[#0144D8]">{formatNaira(Math.max(0, payingCommission.commissionAmount - Number(payingCommission.amountPaid || 0)))}</strong>
                 </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Amount being paid now (₦) *</label>
+                <input required type="number" min="1" max={Math.max(0, payingCommission.commissionAmount - Number(payingCommission.amountPaid || 0))} value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono-tabular" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Transfer / Payout Reference *</label>
