@@ -334,6 +334,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: newStaff.department,
       position: newStaff.position,
       role: newStaff.role,
+      additionalRoles: newStaff.additionalRoles || [],
       employmentStatus: 'pending',
       updatedAt: now,
     };
