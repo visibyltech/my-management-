@@ -639,13 +639,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Backfill commission for historical closed deals and keep one deal-based commission per customer.
   useEffect(() => {
-    if (!isSuperAdmin || loadingData || customers.length === 0 || staffMembers.length === 0) return;
+    if ((!isSuperAdmin && !isSales) || loadingData || customers.length === 0) return;
     const now = new Date().toISOString();
     const batch = writeBatch(db);
     let writes = 0;
     customers.forEach((customer) => {
       const dealAmount = Math.max(0, Number(customer.agreedProjectAmount || 0));
-      if (!customer.salesRepUid || dealAmount <= 0) return;
+      if (!customer.salesRepUid || dealAmount <= 0 || (!isSuperAdmin && customer.salesRepUid !== actorUid)) return;
       const staff = staffMembers.find((item) => item.uid === customer.salesRepUid);
       const publicStaff = staffPublic.find((item) => item.uid === customer.salesRepUid);
       const roles = [staff?.role, ...(staff?.additionalRoles || []), publicStaff?.role, ...(publicStaff?.additionalRoles || [])];
@@ -674,7 +674,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       writes += 1;
     });
     if (writes > 0) void batch.commit().catch((error) => console.error('Historical deal commission sync failed:', error));
-  }, [isSuperAdmin, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
+  }, [isSuperAdmin, isSales, actorUid, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
 
   const createLead: DataContextValue['createLead'] = async (input) => {
     if (!isSales && !isSuperAdmin) throw new Error('Only Sales staff can submit leads.');
