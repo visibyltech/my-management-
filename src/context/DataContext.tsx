@@ -1510,7 +1510,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const id = `SAL-${input.staffUid}-${input.period}`;
     const existing = staffSalaries.find((item) => item.id === id);
     const alreadyPaid = existing?.amountPaid || 0;
-    if (existing && existing.salaryAmount !== salaryAmount) throw new Error('This month already has a salary record. Edit the existing salary amount before recording another payment.');
+    if (existing && existing.salaryAmount !== salaryAmount && alreadyPaid > 0) throw new Error('A salary amount cannot be changed after a payment has been recorded.');
     if (alreadyPaid + paymentAmount > salaryAmount) throw new Error('Payment exceeds the remaining salary balance.');
     const now = new Date().toISOString();
     const nextPaid = alreadyPaid + paymentAmount;
