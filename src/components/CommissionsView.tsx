@@ -67,7 +67,7 @@ export const CommissionsView: React.FC = () => {
         const pSet = projectSetMap.get(p.salesRepUid) || new Set<string>();
         pSet.add(p.projectId);
         projectSetMap.set(p.salesRepUid, pSet);
-        entry.successfulSalesCount = pSet.size;
+        entry.successfulSalesCount = Math.max(entry.successfulSalesCount, pSet.size);
         map.set(p.salesRepUid, entry);
       });
 
