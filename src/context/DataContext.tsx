@@ -566,10 +566,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
     }
 
-    if (isSuperAdmin) {
+    if (isSuperAdmin || isActiveStaff) {
+      const salaryQuery = isSuperAdmin ? collection(db, 'staffSalaries') : query(collection(db, 'staffSalaries'), where('staffUid', '==', uid));
       unsubs.push(
         onSnapshot(
-          collection(db, 'staffSalaries'),
+          salaryQuery,
           (snap) => setStaffSalaries(snap.docs.map((d) => d.data() as StaffSalary).sort((a, b) => b.period.localeCompare(a.period))),
           (err) => handleFirestoreError(err, OperationType.LIST, 'staffSalaries')
         )
