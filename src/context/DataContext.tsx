@@ -204,7 +204,8 @@ interface DataContextValue {
   updateCommissionPayout: (
     commissionId: string,
     payoutStatus: 'approved' | 'paid',
-    payoutReference?: string
+    payoutReference?: string,
+    paymentAmount?: number
   ) => Promise<void>;
   recordStaffSalaryPayment: (input: { staffUid: string; period: string; salaryAmount: number; paymentAmount: number; paymentReference: string }) => Promise<void>;
 
@@ -647,7 +648,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     customers.forEach((customer) => {
       const dealAmount = Math.max(0, Number(customer.agreedProjectAmount || 0));
       if (!customer.salesRepUid || dealAmount <= 0 || (!isSuperAdmin && customer.salesRepUid !== actorUid)) return;
-      const staff = staffMembers.find((item) => item.uid === customer.salesRepUid);
+      const staff = staffMembers.find((item) => item.uid === customer.salesRepUid) || (staffProfile?.uid === customer.salesRepUid ? staffProfile : undefined);
       const publicStaff = staffPublic.find((item) => item.uid === customer.salesRepUid);
       const roles = [staff?.role, ...(staff?.additionalRoles || []), publicStaff?.role, ...(publicStaff?.additionalRoles || [])];
       if (!roles.includes('sales')) return;
@@ -675,7 +676,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       writes += 1;
     });
     if (writes > 0) void batch.commit().catch((error) => console.error('Historical deal commission sync failed:', error));
-  }, [isSuperAdmin, isSales, actorUid, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
+  }, [isSuperAdmin, isSales, actorUid, staffProfile, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
 
   const createLead: DataContextValue['createLead'] = async (input) => {
     if (!isSales && !isSuperAdmin) throw new Error('Only Sales staff can submit leads.');
@@ -1415,17 +1416,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateCommissionPayout: DataContextValue['updateCommissionPayout'] = async (
     commissionId,
     payoutStatus,
-    payoutReference
+    payoutReference,
+    paymentAmount
   ) => {
     const existing = commissions.find((c) => c.id === commissionId);
     if (!existing) throw new Error('Commission record not found.');
     const now = new Date().toISOString();
+    const previousPaid = Number(existing.amountPaid ?? (existing.payoutStatus === 'paid' ? existing.commissionAmount : 0));
+    const requestedPayment = typeof paymentAmount === 'number' ? paymentAmount : payoutStatus === 'paid' ? Math.max(0, existing.commissionAmount - previousPaid) : 0;
+    if (requestedPayment < 0 || previousPaid + requestedPayment > existing.commissionAmount) throw new Error('Commission payment exceeds the outstanding balance.');
+    const nextPaid = previousPaid + requestedPayment;
+    const nextStatus: Commission['payoutStatus'] = nextPaid >= existing.commissionAmount ? 'paid' : nextPaid > 0 ? 'approved' : payoutStatus;
     const updated: Commission = {
       ...existing,
-      payoutStatus,
+      payoutStatus: nextStatus,
+      amountPaid: nextPaid,
       payoutReference: payoutReference?.trim() || existing.payoutReference || '',
       approvedByUid: actorUid,
-      paidAt: payoutStatus === 'paid' ? now : existing.paidAt || '',
+      paidAt: nextStatus === 'paid' ? now : existing.paidAt || '',
       updatedAt: now,
     };
 
@@ -1435,31 +1443,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       appendLogAndNotif(
         batch,
         {
-          action: payoutStatus === 'paid' ? 'paid' : 'approved',
+          action: requestedPayment > 0 ? 'paid' : 'approved',
           entityType: 'commission',
           entityId: commissionId,
-          summary: `Marked commission ${commissionId} (₦${existing.commissionAmount.toLocaleString('en-NG')} for ${existing.salesRepName}) as ${payoutStatus}`,
+          summary: `Recorded commission payment of ₦${requestedPayment.toLocaleString('en-NG')} for ${existing.salesRepName}. Paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.commissionAmount.toLocaleString('en-NG')}.`,
         },
         {
           targetRole: 'staff',
           targetUid: existing.salesRepUid,
           type: 'commission_paid',
-          title: `Commission ${payoutStatus === 'paid' ? 'Paid' : 'Approved'}`,
-          message: `Your commission of ₦${existing.commissionAmount.toLocaleString('en-NG')} (${existing.projectCode || existing.projectId}) is now ${payoutStatus}.`,
+          title: requestedPayment > 0 ? 'Commission Payment Recorded' : 'Commission Approved',
+          message: requestedPayment > 0 ? `A commission payment of ₦${requestedPayment.toLocaleString('en-NG')} was recorded. Paid so far: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.commissionAmount.toLocaleString('en-NG')}.` : `Your commission (${existing.projectCode || existing.projectId}) has been approved.`,
           entityType: 'commission',
           entityId: commissionId,
         }
       );
       // A commission becomes a company expense only when the Super Admin records it as paid.
       // The deterministic expense ID prevents duplicate expense entries on repeat clicks.
-      if (payoutStatus === 'paid' && existing.payoutStatus !== 'paid') {
+      if (requestedPayment > 0) {
         const expenseId = `EXP-COM-${commissionId}`;
         const expense: Expense = {
           id: expenseId,
           expenseCode: expenseId,
           description: `Commission payout — ${existing.salesRepName} — ${existing.projectCode || existing.projectId}`,
           category: 'Staff Commission Payout',
-          amount: existing.commissionAmount,
+          amount: requestedPayment,
           expenseDate: todayISO(),
           paymentMethod: 'Bank Transfer',
           responsiblePerson: existing.salesRepName,
@@ -1474,13 +1482,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       await batch.commit();
 
-      if (payoutStatus === 'paid' && existing.payoutStatus !== 'paid' && firebaseUser) {
+      if (requestedPayment > 0 && firebaseUser) {
         try {
           const idToken = await firebaseUser.getIdToken();
           await fetch('/api/send-notification', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ event: 'commission_paid', staffName: existing.salesRepName, staffEmail: staffMembers.find((member) => member.uid === existing.salesRepUid)?.email || '', commissionAmount: existing.commissionAmount, commissionReference: payoutReference || commissionId }),
+            body: JSON.stringify({ event: 'commission_paid', staffName: existing.salesRepName, staffEmail: staffMembers.find((member) => member.uid === existing.salesRepUid)?.email || '', commissionAmount: requestedPayment, commissionReference: payoutReference || commissionId }),
           });
         } catch (emailError) {
           console.warn('Commission payout saved, but email notification could not be sent:', emailError);
