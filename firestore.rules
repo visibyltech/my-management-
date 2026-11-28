@@ -479,7 +479,8 @@ service cloud.firestore {
     }
 
     function isValidExpense(data) {
-, 'description', 'category', 'amount', 'expenseDate',
+      return data.keys().hasAll([
+          'id', 'expenseCode', 'description', 'category', 'amount', 'expenseDate',
           'paymentMethod', 'responsiblePerson', 'recordedByUid', 'recordedByName',
           'createdAt', 'updatedAt'
         ]) &&
