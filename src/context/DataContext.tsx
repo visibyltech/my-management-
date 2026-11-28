@@ -636,6 +636,46 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+
+  // Backfill commission for historical closed deals and keep one deal-based commission per customer.
+  useEffect(() => {
+    if (!isSuperAdmin || loadingData || customers.length === 0 || staffMembers.length === 0) return;
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+    let writes = 0;
+    customers.forEach((customer) => {
+      const dealAmount = Math.max(0, Number(customer.agreedProjectAmount || 0));
+      if (!customer.salesRepUid || dealAmount <= 0) return;
+      const staff = staffMembers.find((item) => item.uid === customer.salesRepUid);
+      const publicStaff = staffPublic.find((item) => item.uid === customer.salesRepUid);
+      const roles = [staff?.role, ...(staff?.additionalRoles || []), publicStaff?.role, ...(publicStaff?.additionalRoles || [])];
+      if (!roles.includes('sales')) return;
+      const rate = typeof staff?.commissionRateOverride === 'number' ? staff.commissionRateOverride : (settings.defaultCommissionRate || 10);
+      if (rate <= 0) return;
+      const existingForDeal = commissions.filter((item) => item.customerId === customer.id);
+      if (existingForDeal.some((item) => item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`)) return;
+      const alreadyEarned = existingForDeal.reduce((sum, item) => sum + Number(item.commissionAmount || 0), 0);
+      const targetCommission = Math.round((dealAmount * rate) / 100);
+      const remainingCommission = Math.max(0, targetCommission - alreadyEarned);
+      if (remainingCommission <= 0) return;
+      const commissionId = `COM-DEAL-${customer.id}`;
+      const commission: Commission = {
+        id: commissionId, salesRepUid: customer.salesRepUid,
+        salesRepName: staff?.fullName || publicStaff?.fullName || customer.salesRepName || 'Sales Representative',
+        customerId: customer.id, customerName: customer.businessName,
+        projectId: customer.id, projectCode: customer.customerCode,
+        paymentId: `DEAL-${customer.id}`, dealId: customer.id,
+        confirmedPaymentAmount: dealAmount - (alreadyEarned * 100 / rate),
+        commissionType: 'percentage', commissionRate: rate,
+        commissionAmount: remainingCommission, payoutStatus: 'unpaid',
+        createdAt: now, updatedAt: now,
+      };
+      batch.set(doc(db, 'commissions', commissionId), commission);
+      writes += 1;
+    });
+    if (writes > 0) void batch.commit().catch((error) => console.error('Historical deal commission sync failed:', error));
+  }, [isSuperAdmin, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
+
   const createLead: DataContextValue['createLead'] = async (input) => {
     if (!isSales && !isSuperAdmin) throw new Error('Only Sales staff can submit leads.');
     const now = new Date().toISOString(); const id = makeDocId('LED');
@@ -1344,42 +1384,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        // Auto-generate Sales Commission entry according to company rules
-        const rep = staffMembers.find((s) => s.uid === payment.salesRepUid);
-        const repPublic = staffPublic.find((s) => s.uid === payment.salesRepUid);
-        const commissionType = settings.commissionMode || 'percentage';
-        const rate =
-          typeof rep?.commissionRateOverride === 'number'
-            ? rep.commissionRateOverride
-            : commissionType === 'percentage'
-              ? settings.defaultCommissionRate
-              : settings.defaultFixedCommission;
-        const commissionAmount =
-          commissionType === 'percentage'
-            ? Math.round((payment.amount * rate) / 100)
-            : rate;
 
-        if (commissionAmount > 0 && payment.salesRepUid) {
-          const commId = makeDocId('COM');
-          const comm: Commission = {
-            id: commId,
-            salesRepUid: payment.salesRepUid,
-            salesRepName: rep?.fullName || repPublic?.fullName || 'Sales Representative',
-            customerId: payment.customerId,
-            customerName: payment.customerName,
-            projectId: payment.projectId,
-            projectCode: payment.projectCode || '',
-            paymentId: payment.id,
-            confirmedPaymentAmount: payment.amount,
-            commissionType,
-            commissionRate: rate,
-            commissionAmount,
-            payoutStatus: 'unpaid',
-            createdAt: now,
-            updatedAt: now,
-          };
-          batch.set(doc(db, 'commissions', commId), comm);
-        }
       }
 
       appendLogAndNotif(
