@@ -16,6 +16,7 @@ type Body = {
   formCode?: string;
   commissionAmount?: number;
   commissionReference?: string;
+  salaryPeriod?: string;
 };
 
 function escapeHtml(value: string): string {
@@ -95,6 +96,10 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       to = body.customerEmail || ADMIN_EMAIL;
       subject = `Your VISIBYL onboarding form ${body.formCode || ''} has been reviewed`;
       html = `<h2>Onboarding form reviewed</h2><p>Hello ${escapeHtml(body.customerName || 'Customer')},</p><p>Your onboarding form ${escapeHtml(body.formCode || '')} for ${escapeHtml(body.businessName || 'your business')} has been reviewed by VISIBYL Technologies. Our team will contact you if further information is needed.</p>`;
+    } else if (event === 'salary_paid') {
+      to = body.staffEmail || ADMIN_EMAIL;
+      subject = `Your VISIBYL salary payment for ${body.salaryPeriod || 'this month'} has been recorded`;
+      html = `<h2>Salary payment recorded</h2><p>Hello ${escapeHtml(body.staffName || '')},</p><p>A salary payment of ₦${Number(body.commissionAmount || 0).toLocaleString('en-NG')} for ${escapeHtml(body.salaryPeriod || 'this month')} has been recorded.</p><p>Reference: ${escapeHtml(body.commissionReference || 'Not provided')}</p>`;
     } else if (event === 'commission_paid') {
       to = body.staffEmail || ADMIN_EMAIL;
       subject = 'Your VISIBYL commission payout has been recorded';
@@ -104,7 +109,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     }
 
     if (sandboxMode && to.toLowerCase() !== ADMIN_EMAIL) {
-      return send(503, { error: 'Customer and staff delivery is waiting for the verified VISIBYL sending domain. Set RESEND_FROM_EMAIL after verifying visibyl.biz in Resend.' });
+      return send(503, { error: 'Customer and staff delivery is waiting for the verified VISIBYL sending domain. Set RESEND_FROM_EMAIL after verifying visibyltechnologies.biz in Resend.' });
     }
 
     const result = await fetch('https://api.resend.com/emails', {
