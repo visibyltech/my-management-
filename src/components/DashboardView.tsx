@@ -587,8 +587,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const myCommissions = commissions.filter((c) => isSales && !isSuperAdmin ? c.salesRepUid === firebaseUser?.uid : isSuperAdmin && isSales ? c.salesRepUid === firebaseUser?.uid : true);
   const commissionEarned = myCommissions.reduce((s, c) => s + c.commissionAmount, 0);
   const commissionPaid = myCommissions
-    .filter((c) => c.payoutStatus === 'paid')
-    .reduce((s, c) => s + c.commissionAmount, 0);
+    .reduce((s, c) => s + Number(c.amountPaid ?? (c.payoutStatus === 'paid' ? c.commissionAmount : 0)), 0);
   const mySalaryRecords = staffSalaries.filter((item) => item.staffUid === firebaseUser?.uid);
   const salaryPaidTotal = mySalaryRecords.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
   const salaryOutstandingTotal = mySalaryRecords.reduce((sum, item) => sum + Math.max(0, Number(item.salaryAmount || 0) - Number(item.amountPaid || 0)), 0);
