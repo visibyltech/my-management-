@@ -1431,6 +1431,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             paymentStatus: newPayStatus,
             updatedAt: now,
           });
+
+          const customerProjectsForPayment = projects.filter((project) => project.customerId === payment.customerId);
+          if (customerProjectsForPayment.length > 0) {
+            const totalOutstandingAfterPayment = customerProjectsForPayment.reduce((sum, project) => {
+              if (project.id === payment.projectId) return sum + newBalance;
+              return sum + Number(projectFinancials.get(project.id)?.outstandingBalance ?? 0);
+            }, 0);
+            const everyProjectHasFinancials = customerProjectsForPayment.every((project) => project.id === payment.projectId || projectFinancials.has(project.id));
+            const customer = customers.find((item) => item.id === payment.customerId);
+            if (customer && everyProjectHasFinancials && totalOutstandingAfterPayment <= 0) {
+              batch.set(doc(db, 'customers', customer.id), { ...customer, paidInFull: true, paidInFullAt: now, paidInFullByUid: actorUid, updatedAt: now });
+            }
+          }
         }
 
         // Update linked Invoice if specified
