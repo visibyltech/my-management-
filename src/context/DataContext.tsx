@@ -670,8 +670,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!roles.includes('sales')) return;
       const rate = typeof staff?.commissionRateOverride === 'number' ? staff.commissionRateOverride : (settings.defaultCommissionRate || 10);
       if (rate <= 0) return;
-      const existingForDeal = commissions.filter((item) => item.customerId === customer.id && (item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`));
-      if (existingForDeal.length > 0) return;
+      const existingForDeal = commissions.filter((item) => item.customerId === customer.id && (item.projectId === customer.id || item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`));
+      if (existingForDeal.some((item) => item.id === `COM-DEAL-${customer.id}`)) return;
       const alreadyEarned = existingForDeal.reduce((sum, item) => sum + Number(item.commissionAmount || 0), 0);
       const targetCommission = Math.round((dealAmount * rate) / 100);
       const remainingCommission = Math.max(0, targetCommission - alreadyEarned);
