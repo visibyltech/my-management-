@@ -689,8 +689,8 @@ service cloud.firestore {
 
 
     match /customerReferrals/{referralId} {
-      allow get: if isSuperAdmin() || isFinance() || isSupport() || (isSales() && existing().salesRepUid == request.auth.uid);
-      allow list: if isSuperAdmin() || isFinance() || isSupport() || (isSales() && resource.data.salesRepUid == request.auth.uid);
+      allow get: if isAdmin() || isFinance() || isSupport() || (isSales() && existing().salesRepUid == request.auth.uid);
+      allow list: if isAdmin() || isFinance() || isSupport() || (isSales() && resource.data.salesRepUid == request.auth.uid);
       allow create: if isValidId(referralId) && isValidCustomerReferral(incoming()) && incoming().id == referralId && incoming().createdByUid == request.auth.uid && exists(/databases/$(database)/documents/customers/$(incoming().customerId)) && (isAdmin() || (isSales() && get(/databases/$(database)/documents/customers/$(incoming().customerId)).data.salesRepUid == request.auth.uid && incoming().salesRepUid == request.auth.uid));
       allow update: if isSuperAdmin() && isValidCustomerReferral(incoming()) && incoming().id == existing().id && incoming().customerId == existing().customerId && incoming().createdByUid == existing().createdByUid && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid','paymentStatus','paymentReference','paidAt','updatedAt']);
       allow delete: if isSuperAdmin();
