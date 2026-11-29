@@ -205,7 +205,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'customerCode', 'accountNumber', 'fullName', 'businessName', 'phone',
           'email', 'businessAddress', 'businessCategory', 'websiteUrl', 'websiteType',
-          'agreedProjectAmount', 'amountPaid', 'outstandingBalance', 'otherService', 'dealClosedDate', 'domainPurchaseDate', 'registrationDate',
+          'agreedProjectAmount', 'amountPaid', 'outstandingBalance', 'paidInFull', 'paidInFullAt', 'paidInFullByUid', 'otherService', 'dealClosedDate', 'domainPurchaseDate', 'registrationDate',
           'salesRepUid', 'salesRepName', 'notes', 'customerUid',
           'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
@@ -228,6 +228,9 @@ service cloud.firestore {
         (!('agreedProjectAmount' in data) || (data.agreedProjectAmount is number && data.agreedProjectAmount >= 0)) &&
         (!('amountPaid' in data) || (data.amountPaid is number && data.amountPaid >= 0)) &&
         (!('outstandingBalance' in data) || (data.outstandingBalance is number && data.outstandingBalance >= 0)) &&
+        (!('paidInFull' in data) || data.paidInFull is bool) &&
+        (!('paidInFullAt' in data) || (data.paidInFullAt is string && data.paidInFullAt.size() <= 64)) &&
+        (!('paidInFullByUid' in data) || (data.paidInFullByUid is string && data.paidInFullByUid.size() <= 128)) &&
         data.registrationDate is string && data.registrationDate.size() <= 40 &&
         data.salesRepUid is string && data.salesRepUid.size() <= 128 &&
         data.salesRepName is string && data.salesRepName.size() <= 120 &&
@@ -236,6 +239,22 @@ service cloud.firestore {
         data.createdByUid is string && data.createdByUid.size() <= 128 &&
         data.createdAt is string && data.createdAt.size() <= 64 &&
         data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCustomerReferral(data) {
+      return data.keys().hasAll(['id','customerId','customerCode','customerName','salesRepUid','referredCustomerName','serviceDescription','referralAmount','amountPaid','paymentStatus','createdByUid','createdAt','updatedAt']) &&
+        data.keys().hasOnly(['id','customerId','customerCode','customerName','salesRepUid','referredCustomerName','referredBusinessName','serviceDescription','referralAmount','amountPaid','paymentStatus','paymentReference','notes','createdByUid','createdAt','updatedAt','paidAt']) &&
+        isValidId(data.id) && isValidId(data.customerId) && data.customerCode is string && data.customerCode.size() <= 32 &&
+        data.customerName is string && data.customerName.size() <= 160 && data.salesRepUid is string && data.salesRepUid.size() <= 128 &&
+        data.referredCustomerName is string && data.referredCustomerName.size() >= 2 && data.referredCustomerName.size() <= 160 &&
+        (!('referredBusinessName' in data) || (data.referredBusinessName is string && data.referredBusinessName.size() <= 160)) &&
+        data.serviceDescription is string && data.serviceDescription.size() >= 2 && data.serviceDescription.size() <= 240 &&
+        data.referralAmount is number && data.referralAmount > 0 && data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= data.referralAmount &&
+        data.paymentStatus in ['unpaid','partially_paid','paid'] &&
+        (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.createdByUid is string && data.createdByUid.size() <= 128 && data.createdAt is string && data.createdAt.size() <= 64 && data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64));
     }
 
     function isValidProject(data) {
@@ -666,6 +685,15 @@ service cloud.firestore {
         (isSales() && existing().salesRepUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'businessName', 'phone', 'email', 'businessAddress', 'businessCategory', 'notes', 'updatedAt']))
       );
       allow delete: if isValidId(customerId) && isSuperAdmin();
+    }
+
+
+    match /customerReferrals/{referralId} {
+      allow get: if isSuperAdmin() || isFinance() || isSupport() || (isSales() && existing().salesRepUid == request.auth.uid);
+      allow list: if isSuperAdmin() || isFinance() || isSupport() || (isSales() && resource.data.salesRepUid == request.auth.uid);
+      allow create: if isValidId(referralId) && isValidCustomerReferral(incoming()) && incoming().id == referralId && incoming().createdByUid == request.auth.uid && exists(/databases/$(database)/documents/customers/$(incoming().customerId)) && (isAdmin() || (isSales() && get(/databases/$(database)/documents/customers/$(incoming().customerId)).data.salesRepUid == request.auth.uid && incoming().salesRepUid == request.auth.uid));
+      allow update: if isSuperAdmin() && isValidCustomerReferral(incoming()) && incoming().id == existing().id && incoming().customerId == existing().customerId && incoming().createdByUid == existing().createdByUid && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid','paymentStatus','paymentReference','paidAt','updatedAt']);
+      allow delete: if isSuperAdmin();
     }
 
     // Projects (Operational view — excludes confidential financials)
