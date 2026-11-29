@@ -497,6 +497,13 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               )}
             </div>
 
+
+            <section className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-bold text-slate-900">Customer Referral Earnings</h4><p className="text-xs text-slate-500 mt-1">Referrals made by this customer and rewards earned.</p></div><button onClick={() => setShowAddReferral(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Add Referral</button></div>
+              <div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Total Earned</p><p className="text-sm font-bold">{formatNaira(referralEarned)}</p></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Paid</p><p className="text-sm font-bold text-emerald-700">{formatNaira(referralPaid)}</p></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Outstanding</p><p className="text-sm font-bold text-amber-700">{formatNaira(Math.max(0, referralEarned-referralPaid))}</p></div></div>
+              {customerReferralsList.length === 0 ? <p className="text-xs text-slate-500">No referrals recorded for this customer yet.</p> : <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">{customerReferralsList.map((referral) => <div key={referral.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs"><div className="min-w-0"><p className="font-semibold text-slate-900">{referral.referredBusinessName || referral.referredCustomerName}</p><p className="text-slate-500">{referral.serviceDescription} · {referral.paymentStatus.replace('_',' ')}</p><p className="text-slate-500">Earned {formatNaira(referral.referralAmount)} · Paid {formatNaira(referral.amountPaid)}</p></div>{isSuperAdmin && referral.paymentStatus !== 'paid' && <button onClick={() => {setPayingReferral(referral.id);setReferralPayment({amount:String(Math.max(0,referral.referralAmount-referral.amountPaid)),reference:''});}} className="rounded-lg bg-emerald-600 px-3 py-2 text-white font-semibold">Record Payout</button>}</div>)}</div>}
+            </section>
+
             {/* Linked Onboarding Forms & Uploaded Files */}
             <div>
               <h4 className="text-xs font-bold text-slate-800 mb-2">Onboarding Forms & Documents ({customerForms.length})</h4>
