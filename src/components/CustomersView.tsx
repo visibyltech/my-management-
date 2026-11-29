@@ -278,6 +278,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const referralEarned = customerReferralsList.reduce((sum, item) => sum + Number(item.referralAmount || 0), 0);
   const referralPaid = customerReferralsList.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
 
+  const customerTotalAgreed = customerProjects.length > 0 ? customerProjects.reduce((sum, project) => sum + Number(projectFinancials.get(project.id)?.agreedPrice || 0), 0) : Number(selectedCustomer?.agreedProjectAmount || 0);
   const customerTotalPaid = customerProjects.length > 0
     ? customerPayments.filter((p) => p.verificationStatus === 'confirmed').reduce((s, p) => s + p.amount, 0)
     : Number(selectedCustomer?.amountPaid || 0);
@@ -404,7 +405,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <div><p className="text-xs text-slate-500 mb-1">Customer Website URL</p>{selectedCustomer.websiteUrl ? <a href={selectedCustomer.websiteUrl.match(/^https?:\/\//i) ? selectedCustomer.websiteUrl : `https://${selectedCustomer.websiteUrl}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 underline break-all">{selectedCustomer.websiteUrl}</a> : <p className="text-slate-500">No website URL has been added. Use Edit Customer to enter it.</p>}</div>
                 <div><p className="text-xs text-slate-500 mb-1">Date Deal Was Closed</p><p className="font-semibold text-slate-800">{selectedCustomer.dealClosedDate || 'Not recorded'}</p></div>
                 <div><p className="text-xs text-slate-500 mb-1">Date Domain Was Bought</p><p className="font-semibold text-slate-800">{selectedCustomer.domainPurchaseDate || 'Not recorded'}</p></div>
-                <div><p className="text-xs text-slate-500 mb-1">Agreed Project Amount</p><p className="font-semibold text-slate-800">{formatNaira(Number(selectedCustomer.agreedProjectAmount || 0))}</p></div>
+                <div><p className="text-xs text-slate-500 mb-1">Agreed Project Amount</p><p className="font-semibold text-slate-800">{formatNaira(customerTotalAgreed)}</p></div>
                 <div><p className="text-xs text-slate-500 mb-1">Amount Paid (Customer Record)</p><p className="font-semibold text-emerald-700">{formatNaira(Number(selectedCustomer.amountPaid || 0))}</p></div>
               </div>
             </section>
