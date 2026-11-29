@@ -900,6 +900,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       batch.set(doc(db, 'projects', id), project);
       batch.set(doc(db, 'projectFinancials', id), financial);
+      if (input.customer.paidInFull) batch.set(doc(db, 'customers', input.customer.id), { ...input.customer, paidInFull: false, paidInFullAt: '', paidInFullByUid: '', updatedAt: now });
       appendLogAndNotif(
         batch,
         {
