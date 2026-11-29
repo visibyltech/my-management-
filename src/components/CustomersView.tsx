@@ -409,6 +409,15 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               </div>
             </section>
 
+
+            <section className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div><h4 className="text-sm font-bold text-slate-900">Account Payment Status</h4><p className="text-xs text-slate-500 mt-1">This status does not create a payment entry. Confirmed transactions remain the source of financial balances.</p></div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={Boolean(selectedCustomer.paidInFull)} disabled={!isAdmin || saving} onChange={(e) => handlePaidInFullToggle(e.target.checked)} className="h-4 w-4 rounded border-slate-300" /> Paid in Full</label>
+              </div>
+              <p className={`text-xs font-semibold ${selectedCustomer.paidInFull ? 'text-emerald-700' : 'text-amber-700'}`}>{selectedCustomer.paidInFull ? 'Account marked as fully paid.' : 'Account is not marked as fully paid.'}</p>
+            </section>
+
             {/* Quick Financial Summary */}
             <div className="grid grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
               <div>
@@ -439,6 +448,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
             {/* Quick Actions */}
             <div className="flex flex-wrap gap-2.5">
+              <button onClick={() => setShowAddProject(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"><Plus className="w-3.5 h-3.5" /> Add Another Project / Service</button>
+              <button onClick={() => setShowAddReferral(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"><UserPlus className="w-3.5 h-3.5" /> Add Customer Referral</button>
+
               <button
                 onClick={() => handleQuickOnboarding(selectedCustomer)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"
