@@ -115,6 +115,9 @@ export interface Customer {
   agreedProjectAmount?: number;
   amountPaid?: number;
   outstandingBalance?: number;
+  paidInFull?: boolean;
+  paidInFullAt?: string;
+  paidInFullByUid?: string;
   registrationDate: string;
   salesRepUid: string;
   salesRepName: string;
@@ -123,6 +126,27 @@ export interface Customer {
   createdByUid: string;
   createdAt: string;
   updatedAt: string;
+}
+
+
+export interface CustomerReferral {
+  id: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  salesRepUid: string;
+  referredCustomerName: string;
+  referredBusinessName?: string;
+  serviceDescription: string;
+  referralAmount: number;
+  amountPaid: number;
+  paymentStatus: 'unpaid' | 'partially_paid' | 'paid';
+  paymentReference?: string;
+  notes?: string;
+  createdByUid: string;
+  createdAt: string;
+  updatedAt: string;
+  paidAt?: string;
 }
 
 export interface Project {
