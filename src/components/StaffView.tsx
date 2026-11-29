@@ -33,6 +33,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     department: settings.departments[0] || 'Sales and Marketing',
     position: '',
     role: 'sales' as Exclude<StaffRole, 'super_admin'>,
+    additionalRoles: [] as StaffRole[],
     bankName: '',
     bankAccountNumber: '',
     bankAccountName: '',
@@ -40,6 +41,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
 
   const [editForm, setEditForm] = useState({
     role: 'sales' as StaffRole,
+    additionalRoles: [] as StaffRole[],
     department: '',
     position: '',
     employmentStatus: 'active' as EmploymentStatus,
@@ -68,6 +70,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
         department: settings.departments[0] || 'Sales and Marketing',
         position: '',
         role: 'sales',
+        additionalRoles: [],
         bankName: '',
         bankAccountNumber: '',
         bankAccountName: '',
@@ -81,6 +84,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     setEditingStaff(member);
     setEditForm({
       role: member.role,
+      additionalRoles: member.additionalRoles || [],
       department: member.department,
       position: member.position,
       employmentStatus: member.employmentStatus,
@@ -102,6 +106,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     try {
       await updateStaffStatusAndRole(editingStaff.uid, {
         role: editForm.role,
+        additionalRoles: editForm.additionalRoles.filter((role) => role !== editForm.role),
         department: editForm.department,
         position: editForm.position,
         employmentStatus: editForm.employmentStatus,
@@ -229,7 +234,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                     <td className="py-3.5 px-4">
                       <p className="font-semibold text-slate-800">{member.department}</p>
                       <p className="text-slate-500 capitalize">
-                        {member.position} · Role: {member.role.replace('_', ' ')}
+                        {member.position} · Roles: {[member.role, ...(member.additionalRoles || [])].map((role) => role.replace('_', ' ')).join(', ')}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 font-mono-tabular">
@@ -318,7 +323,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                     {inv.fullName} · <span className="font-mono-tabular text-[#0144D8]">{inv.staffCode}</span>
                   </p>
                   <p className="text-slate-500">
-                    {inv.email} · {inv.department} ({inv.position}) · Role: {inv.role} · {inv.status} · Invited {formatDate(inv.createdAt)}
+                    {inv.email} · {inv.department} ({inv.position}) · Roles: {[inv.role, ...(inv.additionalRoles || [])].join(', ')} · {inv.status} · Invited {formatDate(inv.createdAt)}
                   </p>
                 </div>
                 {inv.status === 'invited' && (
@@ -400,6 +405,14 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Additional Roles (optional)</label>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3">
+                    {(['admin','sales','developer','finance','support'] as StaffRole[]).filter((role) => role !== inviteForm.role).map((role) => (
+                      <label key={role} className="flex items-center gap-2 text-xs capitalize"><input type="checkbox" checked={inviteForm.additionalRoles.includes(role)} onChange={(e) => setInviteForm((prev) => ({...prev, additionalRoles: e.target.checked ? [...prev.additionalRoles, role] : prev.additionalRoles.filter((item) => item !== role)}))} />{role.replace('_',' ')}</label>
+                    ))}
+                  </div>
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Permission Role *</label>
                   <select
                     value={inviteForm.role}
@@ -478,6 +491,14 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                   <option value="suspended">Suspended</option>
                   <option value="revoked">Revoked</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Additional Roles</label>
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3">
+                  {(['admin','sales','developer','finance','support'] as StaffRole[]).filter((role) => role !== editForm.role).map((role) => (
+                    <label key={role} className="flex items-center gap-2 text-xs capitalize"><input type="checkbox" checked={editForm.additionalRoles.includes(role)} onChange={(e) => setEditForm((prev) => ({...prev, additionalRoles: e.target.checked ? [...prev.additionalRoles, role] : prev.additionalRoles.filter((item) => item !== role)}))} />{role.replace('_',' ')}</label>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Role & Permissions</label>

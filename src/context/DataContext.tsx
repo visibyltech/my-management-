@@ -18,6 +18,7 @@ import {
   Commission,
   CompanySettings,
   Customer,
+  CustomerReferral,
   Expense,
   Invoice,
   InvoiceLineItem,
@@ -32,6 +33,7 @@ import {
   StaffInvite,
   StaffMember,
   StaffPublic,
+  StaffSalary,
   StaffRole,
   EmploymentStatus,
   UploadedAttachment,
@@ -73,12 +75,14 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
 interface DataContextValue {
   settings: CompanySettings;
   customers: Customer[];
+  customerReferrals: CustomerReferral[];
   projects: Project[];
   projectFinancials: Map<string, ProjectFinancial>;
   onboardingForms: OnboardingForm[];
   invoices: Invoice[];
   payments: Payment[];
   commissions: Commission[];
+  staffSalaries: StaffSalary[];
   expenses: Expense[];
   staffMembers: StaffMember[];
   staffPublic: StaffPublic[];
@@ -109,6 +113,8 @@ interface DataContextValue {
     notes?: string;
   }) => Promise<Customer>;
   updateCustomer: (customerId: string, updates: Partial<Customer>) => Promise<void>;
+  createCustomerReferral: (input: { customer: Customer; referredCustomerName: string; referredBusinessName?: string; serviceDescription: string; referralAmount: number; notes?: string }) => Promise<CustomerReferral>;
+  recordCustomerReferralPayment: (referralId: string, paymentAmount: number, paymentReference: string) => Promise<void>;
   createLead: (input: Omit<Lead,'id'|'submittedByUid'|'submittedByName'|'status'|'adminNotes'|'createdAt'|'updatedAt'>) => Promise<Lead>;
   updateLead: (leadId: string, updates: { status: Lead['status']; adminNotes: string }) => Promise<void>;
   createSalesReport: (input: Omit<SalesReport,'id'|'submittedByUid'|'submittedByName'|'reviewStatus'|'adminFeedback'|'reviewedByUid'|'reviewedAt'|'createdAt'|'updatedAt'>) => Promise<SalesReport>;
@@ -202,8 +208,10 @@ interface DataContextValue {
   updateCommissionPayout: (
     commissionId: string,
     payoutStatus: 'approved' | 'paid',
-    payoutReference?: string
+    payoutReference?: string,
+    paymentAmount?: number
   ) => Promise<void>;
+  recordStaffSalaryPayment: (input: { staffUid: string; period: string; salaryAmount: number; paymentAmount: number; paymentReference: string }) => Promise<void>;
 
   createExpense: (input: {
     description: string;
@@ -223,6 +231,7 @@ interface DataContextValue {
     department: string;
     position: string;
     role: Exclude<StaffRole, 'super_admin'>;
+    additionalRoles?: StaffRole[];
     bankName?: string;
     bankAccountNumber?: string;
     bankAccountName?: string;
@@ -232,6 +241,7 @@ interface DataContextValue {
     updates: {
       employmentStatus?: EmploymentStatus;
       role?: StaffRole;
+      additionalRoles?: StaffRole[];
       department?: string;
       position?: string;
       commissionRateOverride?: number;
@@ -269,12 +279,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [settings, setSettings] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerReferrals, setCustomerReferrals] = useState<CustomerReferral[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectFinancials, setProjectFinancials] = useState<Map<string, ProjectFinancial>>(new Map());
   const [onboardingForms, setOnboardingForms] = useState<OnboardingForm[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [staffSalaries, setStaffSalaries] = useState<StaffSalary[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [staffPublic, setStaffPublic] = useState<StaffPublic[]>([]);
@@ -289,12 +301,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!authReady) return;
     if (!firebaseUser || !firebaseUser.emailVerified) {
       setCustomers([]);
+      setCustomerReferrals([]);
       setProjects([]);
       setProjectFinancials(new Map());
       setOnboardingForms([]);
       setInvoices([]);
       setPayments([]);
       setCommissions([]);
+      setStaffSalaries([]);
       setExpenses([]);
       setStaffMembers([]);
       setStaffPublic([]);
@@ -393,7 +407,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     // Projects & Onboarding Forms
-    if (isDeveloper) {
+    if (isDeveloper && !isAdmin && !isFinance && !isSales && !isSupport) {
       unsubs.push(
         onSnapshot(
           query(collection(db, 'projects'), where('developerUid', '==', uid)),
@@ -429,6 +443,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (err) => handleFirestoreError(err, OperationType.LIST, 'customers')
       )
     );
+
+
+    const referralQuery = isAdmin || isFinance || isSupport
+      ? collection(db, 'customerReferrals')
+      : query(collection(db, 'customerReferrals'), where('salesRepUid', '==', uid));
+    unsubs.push(onSnapshot(
+      referralQuery,
+      (snap) => setCustomerReferrals(snap.docs.map((d) => d.data() as CustomerReferral).sort((a, b) => b.createdAt.localeCompare(a.createdAt))),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'customerReferrals')
+    ));
 
     const projQ =
       isAdmin || isFinance || isSupport
@@ -519,7 +543,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
 
       const commQ =
-        isAdmin || isFinance
+        isSuperAdmin
           ? collection(db, 'commissions')
           : query(collection(db, 'commissions'), where('salesRepUid', '==', uid));
       unsubs.push(
@@ -555,6 +579,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           collection(db, 'staff'),
           (snap) => setStaffMembers(snap.docs.map((d) => d.data() as StaffMember)),
           (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
+        )
+      );
+    }
+
+    if (isSuperAdmin || isActiveStaff) {
+      const salaryQuery = isSuperAdmin ? collection(db, 'staffSalaries') : query(collection(db, 'staffSalaries'), where('staffUid', '==', uid));
+      unsubs.push(
+        onSnapshot(
+          salaryQuery,
+          (snap) => setStaffSalaries(snap.docs.map((d) => d.data() as StaffSalary).sort((a, b) => b.period.localeCompare(a.period))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'staffSalaries')
         )
       );
     }
@@ -618,6 +653,46 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     }
   };
+
+
+  // Backfill commission for historical closed deals and keep one deal-based commission per customer.
+  useEffect(() => {
+    if ((!isSuperAdmin && !isSales) || loadingData || customers.length === 0) return;
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+    let writes = 0;
+    customers.forEach((customer) => {
+      const dealAmount = Math.max(0, Number(customer.agreedProjectAmount || 0));
+      if (!customer.salesRepUid || dealAmount <= 0 || (!isSuperAdmin && customer.salesRepUid !== actorUid)) return;
+      const staff = staffMembers.find((item) => item.uid === customer.salesRepUid) || (staffProfile?.uid === customer.salesRepUid ? staffProfile : undefined);
+      const publicStaff = staffPublic.find((item) => item.uid === customer.salesRepUid);
+      const roles = [staff?.role, ...(staff?.additionalRoles || []), publicStaff?.role, ...(publicStaff?.additionalRoles || [])];
+      if (!roles.includes('sales')) return;
+      const rate = typeof staff?.commissionRateOverride === 'number' ? staff.commissionRateOverride : (settings.defaultCommissionRate || 10);
+      if (rate <= 0) return;
+      const existingForDeal = commissions.filter((item) => item.customerId === customer.id && (item.projectId === customer.id || item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`));
+      if (existingForDeal.some((item) => item.id === `COM-DEAL-${customer.id}`)) return;
+      const alreadyEarned = existingForDeal.reduce((sum, item) => sum + Number(item.commissionAmount || 0), 0);
+      const targetCommission = Math.round((dealAmount * rate) / 100);
+      const remainingCommission = Math.max(0, targetCommission - alreadyEarned);
+      if (remainingCommission <= 0) return;
+      const commissionId = `COM-DEAL-${customer.id}`;
+      const commission: Commission = {
+        id: commissionId, salesRepUid: customer.salesRepUid,
+        salesRepName: staff?.fullName || publicStaff?.fullName || customer.salesRepName || 'Sales Representative',
+        customerId: customer.id, customerName: customer.businessName,
+        projectId: customer.id, projectCode: customer.customerCode,
+        paymentId: `DEAL-${customer.id}`, dealId: customer.id,
+        confirmedPaymentAmount: dealAmount - (alreadyEarned * 100 / rate),
+        commissionType: 'percentage', commissionRate: rate,
+        commissionAmount: remainingCommission, payoutStatus: 'unpaid',
+        createdAt: now, updatedAt: now,
+      };
+      batch.set(doc(db, 'commissions', commissionId), commission);
+      writes += 1;
+    });
+    if (writes > 0) void batch.commit().catch((error) => console.error('Historical deal commission sync failed:', error));
+  }, [isSuperAdmin, isSales, actorUid, staffProfile, loadingData, customers, commissions, staffMembers, staffPublic, settings.defaultCommissionRate]);
 
   const createLead: DataContextValue['createLead'] = async (input) => {
     if (!isSales && !isSuperAdmin) throw new Error('Only Sales staff can submit leads.');
@@ -733,6 +808,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+
+  const createCustomerReferral: DataContextValue['createCustomerReferral'] = async (input) => {
+    if (!isAdmin && (!isSales || input.customer.salesRepUid !== actorUid)) throw new Error('You are not allowed to add a referral to this customer.');
+    const referralAmount = Number(input.referralAmount);
+    if (!input.referredCustomerName.trim() || !input.serviceDescription.trim() || !Number.isFinite(referralAmount) || referralAmount <= 0) throw new Error('Enter the referred customer, service and a valid referral amount.');
+    const now = new Date().toISOString();
+    const id = makeDocId('REF');
+    const referral: CustomerReferral = {
+      id, customerId: input.customer.id, customerCode: input.customer.customerCode,
+      customerName: input.customer.businessName || input.customer.fullName,
+      salesRepUid: input.customer.salesRepUid,
+      referredCustomerName: input.referredCustomerName.trim(),
+      referredBusinessName: input.referredBusinessName?.trim() || '',
+      serviceDescription: input.serviceDescription.trim(), referralAmount,
+      amountPaid: 0, paymentStatus: 'unpaid', notes: input.notes?.trim() || '',
+      createdByUid: actorUid, createdAt: now, updatedAt: now,
+    };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'customerReferrals', id), referral);
+      appendLogAndNotif(batch, { action: 'created', entityType: 'customer_referral', entityId: id, summary: `Recorded referral reward of ₦${referralAmount.toLocaleString('en-NG')} for ${referral.customerName} from ${referral.referredCustomerName}.` });
+      await batch.commit();
+      return referral;
+    } catch (error) { handleFirestoreError(error, OperationType.CREATE, `customerReferrals/${id}`); }
+  };
+
+  const recordCustomerReferralPayment: DataContextValue['recordCustomerReferralPayment'] = async (referralId, paymentAmount, paymentReference) => {
+    if (!isSuperAdmin) throw new Error('Only Super Admin can record referral reward payments.');
+    const existing = customerReferrals.find((item) => item.id === referralId);
+    if (!existing) throw new Error('Referral record not found.');
+    const amount = Number(paymentAmount);
+    const previousPaid = Number(existing.amountPaid || 0);
+    if (!Number.isFinite(amount) || amount <= 0 || previousPaid + amount > existing.referralAmount) throw new Error('Enter a valid payment not exceeding the outstanding referral reward.');
+    if (!paymentReference.trim()) throw new Error('Enter the payment reference.');
+    const now = new Date().toISOString();
+    const nextPaid = previousPaid + amount;
+    const updated: CustomerReferral = { ...existing, amountPaid: nextPaid, paymentStatus: nextPaid >= existing.referralAmount ? 'paid' : 'partially_paid', paymentReference: paymentReference.trim(), paidAt: nextPaid >= existing.referralAmount ? now : existing.paidAt || '', updatedAt: now };
+    const expenseId = makeDocId('EXP');
+    const expense: Expense = { id: expenseId, expenseCode: generateExpenseCode(), description: `Customer referral reward — ${existing.customerName} — ${existing.referredCustomerName}`, category: 'Customer Referral Reward', amount, expenseDate: todayISO(), paymentMethod: 'Bank Transfer', responsiblePerson: existing.customerName, receiptUrl: '', receiptName: '', recordedByUid: actorUid, recordedByName: actorName, createdAt: now, updatedAt: now };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'customerReferrals', referralId), updated);
+      batch.set(doc(db, 'expenses', expenseId), expense);
+      appendLogAndNotif(batch, { action: 'paid', entityType: 'customer_referral', entityId: referralId, summary: `Paid ₦${amount.toLocaleString('en-NG')} referral reward to ${existing.customerName}. Total paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.referralAmount.toLocaleString('en-NG')}.` });
+      await batch.commit();
+    } catch (error) { handleFirestoreError(error, OperationType.WRITE, `customerReferrals/${referralId}`); }
+  };
+
   const createProject: DataContextValue['createProject'] = async (input) => {
     const now = new Date().toISOString();
     const id = makeDocId('PRJ');
@@ -777,6 +900,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       batch.set(doc(db, 'projects', id), project);
       batch.set(doc(db, 'projectFinancials', id), financial);
+      if (isSuperAdmin && Number(input.agreedPrice) > 0) {
+        const assignedStaff = staffMembers.find((staff) => staff.uid === input.salesRepUid);
+        const assignedPublic = staffPublic.find((staff) => staff.uid === input.salesRepUid);
+        const assignedRoles = [assignedStaff?.role, ...(assignedStaff?.additionalRoles || []), assignedPublic?.role, ...(assignedPublic?.additionalRoles || [])];
+        const commissionRate = typeof assignedStaff?.commissionRateOverride === 'number' ? assignedStaff.commissionRateOverride : settings.defaultCommissionRate;
+        if (assignedRoles.includes('sales') && commissionRate > 0) {
+          const commissionId = `COM-PROJ-${id}`;
+          const projectCommission: Commission = {
+            id: commissionId, salesRepUid: input.salesRepUid,
+            salesRepName: input.salesRepName, customerId: input.customer.id,
+            customerName: input.customer.businessName, projectId: id,
+            projectCode, paymentId: `DEAL-${id}`, dealId: id,
+            confirmedPaymentAmount: Number(input.agreedPrice),
+            commissionType: 'percentage', commissionRate,
+            commissionAmount: Math.round(Number(input.agreedPrice) * commissionRate / 100),
+            payoutStatus: 'unpaid', createdAt: now, updatedAt: now,
+          };
+          batch.set(doc(db, 'commissions', commissionId), projectCommission);
+        }
+      }
+      if (input.customer.paidInFull) batch.set(doc(db, 'customers', input.customer.id), { ...input.customer, paidInFull: false, paidInFullAt: '', paidInFullByUid: '', updatedAt: now });
       appendLogAndNotif(
         batch,
         {
@@ -1022,6 +1166,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       );
       await batch.commit();
+      if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const response = await fetch('/api/send-notification', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              event: 'customer_onboarding_submitted',
+              customerName: payload.fullName || existing.fullName || '',
+              customerEmail: existing.customerEmail,
+              businessName: payload.businessName || existing.businessName || '',
+              servicePurchased: payload.servicePurchased || existing.servicePurchased,
+              formCode: existing.formCode,
+            }),
+          });
+          if (!response.ok) console.warn('Onboarding was submitted, but its email notification failed:', await response.json().catch(() => ({})));
+        } catch (emailError) {
+          console.warn('Onboarding was submitted, but its email notification could not be sent:', emailError);
+        }
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `onboardingForms/${formId}`);
     }
@@ -1045,6 +1209,25 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         summary: `Marked onboarding form ${existing.formCode} as Reviewed`,
       });
       await batch.commit();
+      if (firebaseUser && existing.customerEmail) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const response = await fetch('/api/send-notification', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              event: 'customer_onboarding_reviewed',
+              customerName: existing.fullName || '',
+              customerEmail: existing.customerEmail,
+              businessName: existing.businessName || '',
+              formCode: existing.formCode,
+            }),
+          });
+          if (!response.ok) console.warn('Onboarding review was saved, but the customer email failed:', await response.json().catch(() => ({})));
+        } catch (emailError) {
+          console.warn('Onboarding review was saved, but the customer email could not be sent:', emailError);
+        }
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `onboardingForms/${formId}`);
     }
@@ -1268,6 +1451,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             paymentStatus: newPayStatus,
             updatedAt: now,
           });
+
+          const customerProjectsForPayment = projects.filter((project) => project.customerId === payment.customerId);
+          if (customerProjectsForPayment.length > 0) {
+            const totalOutstandingAfterPayment = customerProjectsForPayment.reduce((sum, project) => {
+              if (project.id === payment.projectId) return sum + newBalance;
+              return sum + Number(projectFinancials.get(project.id)?.outstandingBalance ?? 0);
+            }, 0);
+            const everyProjectHasFinancials = customerProjectsForPayment.every((project) => project.id === payment.projectId || projectFinancials.has(project.id));
+            const customer = customers.find((item) => item.id === payment.customerId);
+            if (customer && everyProjectHasFinancials && totalOutstandingAfterPayment <= 0) {
+              batch.set(doc(db, 'customers', customer.id), { ...customer, paidInFull: true, paidInFullAt: now, paidInFullByUid: actorUid, updatedAt: now });
+            }
+          }
         }
 
         // Update linked Invoice if specified
@@ -1288,42 +1484,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        // Auto-generate Sales Commission entry according to company rules
-        const rep = staffMembers.find((s) => s.uid === payment.salesRepUid);
-        const repPublic = staffPublic.find((s) => s.uid === payment.salesRepUid);
-        const commissionType = settings.commissionMode || 'percentage';
-        const rate =
-          typeof rep?.commissionRateOverride === 'number'
-            ? rep.commissionRateOverride
-            : commissionType === 'percentage'
-              ? settings.defaultCommissionRate
-              : settings.defaultFixedCommission;
-        const commissionAmount =
-          commissionType === 'percentage'
-            ? Math.round((payment.amount * rate) / 100)
-            : rate;
 
-        if (commissionAmount > 0 && payment.salesRepUid) {
-          const commId = makeDocId('COM');
-          const comm: Commission = {
-            id: commId,
-            salesRepUid: payment.salesRepUid,
-            salesRepName: rep?.fullName || repPublic?.fullName || 'Sales Representative',
-            customerId: payment.customerId,
-            customerName: payment.customerName,
-            projectId: payment.projectId,
-            projectCode: payment.projectCode || '',
-            paymentId: payment.id,
-            confirmedPaymentAmount: payment.amount,
-            commissionType,
-            commissionRate: rate,
-            commissionAmount,
-            payoutStatus: 'unpaid',
-            createdAt: now,
-            updatedAt: now,
-          };
-          batch.set(doc(db, 'commissions', commId), comm);
-        }
       }
 
       appendLogAndNotif(
@@ -1353,17 +1514,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateCommissionPayout: DataContextValue['updateCommissionPayout'] = async (
     commissionId,
     payoutStatus,
-    payoutReference
+    payoutReference,
+    paymentAmount
   ) => {
     const existing = commissions.find((c) => c.id === commissionId);
     if (!existing) throw new Error('Commission record not found.');
     const now = new Date().toISOString();
+    const previousPaid = Number(existing.amountPaid ?? (existing.payoutStatus === 'paid' ? existing.commissionAmount : 0));
+    const requestedPayment = typeof paymentAmount === 'number' ? paymentAmount : payoutStatus === 'paid' ? Math.max(0, existing.commissionAmount - previousPaid) : 0;
+    if (requestedPayment < 0 || previousPaid + requestedPayment > existing.commissionAmount) throw new Error('Commission payment exceeds the outstanding balance.');
+    const nextPaid = previousPaid + requestedPayment;
+    const nextStatus: Commission['payoutStatus'] = nextPaid >= existing.commissionAmount ? 'paid' : nextPaid > 0 ? 'approved' : payoutStatus;
     const updated: Commission = {
       ...existing,
-      payoutStatus,
+      payoutStatus: nextStatus,
+      amountPaid: nextPaid,
       payoutReference: payoutReference?.trim() || existing.payoutReference || '',
       approvedByUid: actorUid,
-      paidAt: payoutStatus === 'paid' ? now : existing.paidAt || '',
+      paidAt: nextStatus === 'paid' ? now : existing.paidAt || '',
       updatedAt: now,
     };
 
@@ -1373,31 +1541,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       appendLogAndNotif(
         batch,
         {
-          action: payoutStatus === 'paid' ? 'paid' : 'approved',
+          action: requestedPayment > 0 ? 'paid' : 'approved',
           entityType: 'commission',
           entityId: commissionId,
-          summary: `Marked commission ${commissionId} (₦${existing.commissionAmount.toLocaleString('en-NG')} for ${existing.salesRepName}) as ${payoutStatus}`,
+          summary: `Recorded commission payment of ₦${requestedPayment.toLocaleString('en-NG')} for ${existing.salesRepName}. Paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.commissionAmount.toLocaleString('en-NG')}.`,
         },
         {
           targetRole: 'staff',
           targetUid: existing.salesRepUid,
           type: 'commission_paid',
-          title: `Commission ${payoutStatus === 'paid' ? 'Paid' : 'Approved'}`,
-          message: `Your commission of ₦${existing.commissionAmount.toLocaleString('en-NG')} (${existing.projectCode || existing.projectId}) is now ${payoutStatus}.`,
+          title: requestedPayment > 0 ? 'Commission Payment Recorded' : 'Commission Approved',
+          message: requestedPayment > 0 ? `A commission payment of ₦${requestedPayment.toLocaleString('en-NG')} was recorded. Paid so far: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.commissionAmount.toLocaleString('en-NG')}.` : `Your commission (${existing.projectCode || existing.projectId}) has been approved.`,
           entityType: 'commission',
           entityId: commissionId,
         }
       );
       // A commission becomes a company expense only when the Super Admin records it as paid.
       // The deterministic expense ID prevents duplicate expense entries on repeat clicks.
-      if (payoutStatus === 'paid' && existing.payoutStatus !== 'paid') {
-        const expenseId = `EXP-COM-${commissionId}`;
+      if (requestedPayment > 0) {
+        const expenseId = makeDocId('EXP');
         const expense: Expense = {
           id: expenseId,
           expenseCode: expenseId,
           description: `Commission payout — ${existing.salesRepName} — ${existing.projectCode || existing.projectId}`,
           category: 'Staff Commission Payout',
-          amount: existing.commissionAmount,
+          amount: requestedPayment,
           expenseDate: todayISO(),
           paymentMethod: 'Bank Transfer',
           responsiblePerson: existing.salesRepName,
@@ -1412,13 +1580,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       await batch.commit();
 
-      if (payoutStatus === 'paid' && existing.payoutStatus !== 'paid' && firebaseUser) {
+      if (requestedPayment > 0 && firebaseUser) {
         try {
           const idToken = await firebaseUser.getIdToken();
           await fetch('/api/send-notification', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ event: 'commission_paid', staffName: existing.salesRepName, staffEmail: staffMembers.find((member) => member.uid === existing.salesRepUid)?.email || '', commissionAmount: existing.commissionAmount, commissionReference: payoutReference || commissionId }),
+            body: JSON.stringify({ event: 'commission_paid', staffName: existing.salesRepName, staffEmail: staffMembers.find((member) => member.uid === existing.salesRepUid)?.email || '', commissionAmount: requestedPayment, commissionReference: payoutReference || commissionId }),
           });
         } catch (emailError) {
           console.warn('Commission payout saved, but email notification could not be sent:', emailError);
@@ -1427,6 +1595,64 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `commissions/${commissionId}`);
     }
+  };
+
+  const recordStaffSalaryPayment: DataContextValue['recordStaffSalaryPayment'] = async (input) => {
+    if (!isSuperAdmin) throw new Error('Only Super Admin can record salary payments.');
+    const member = staffMembers.find((item) => item.uid === input.staffUid);
+    if (!member) throw new Error('Staff member not found.');
+    const salaryAmount = Math.max(0, Number(input.salaryAmount));
+    const paymentAmount = Math.max(0, Number(input.paymentAmount));
+    if (!input.period || !/^\d{4}-\d{2}$/.test(input.period)) throw new Error('Choose a valid salary month.');
+    if (salaryAmount <= 0 || paymentAmount <= 0) throw new Error('Salary and payment amounts must be greater than zero.');
+    const id = `SAL-${input.staffUid}-${input.period}`;
+    const existing = staffSalaries.find((item) => item.id === id);
+    const alreadyPaid = existing?.amountPaid || 0;
+    if (existing && existing.salaryAmount !== salaryAmount && alreadyPaid > 0) throw new Error('A salary amount cannot be changed after a payment has been recorded.');
+    if (alreadyPaid + paymentAmount > salaryAmount) throw new Error('Payment exceeds the remaining salary balance.');
+    const now = new Date().toISOString();
+    const nextPaid = alreadyPaid + paymentAmount;
+    const salary: StaffSalary = {
+      id, staffUid: member.uid, staffName: member.fullName, staffEmail: member.email,
+      period: input.period, salaryAmount, amountPaid: nextPaid,
+      paymentReference: input.paymentReference.trim(),
+      paidAt: nextPaid >= salaryAmount ? now : existing?.paidAt || '',
+      createdByUid: existing?.createdByUid || actorUid,
+      createdAt: existing?.createdAt || now, updatedAt: now,
+    };
+    const expenseId = makeDocId('EXP');
+    const expense: Expense = {
+      id: expenseId, expenseCode: generateExpenseCode(),
+      description: `Salary payment — ${member.fullName} — ${input.period}`,
+      category: 'Staff Salary Payout', amount: paymentAmount, expenseDate: todayISO(),
+      paymentMethod: 'Bank Transfer', responsiblePerson: member.fullName,
+      receiptUrl: '', receiptName: '', recordedByUid: actorUid, recordedByName: actorName,
+      createdAt: now, updatedAt: now,
+    };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'staffSalaries', id), salary);
+      batch.set(doc(db, 'expenses', expenseId), expense);
+      appendLogAndNotif(batch, {
+        action: 'paid', entityType: 'salary', entityId: id,
+        summary: `Recorded salary payment of ₦${paymentAmount.toLocaleString('en-NG')} for ${member.fullName} (${input.period}). Total paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${salaryAmount.toLocaleString('en-NG')}.`,
+      }, {
+        targetRole: 'staff', targetUid: member.uid, type: 'salary_paid', title: 'Salary Payment Recorded',
+        message: `A salary payment of ₦${paymentAmount.toLocaleString('en-NG')} for ${input.period} has been recorded. Paid so far: ₦${nextPaid.toLocaleString('en-NG')} of ₦${salaryAmount.toLocaleString('en-NG')}.`,
+        entityType: 'salary', entityId: id,
+      });
+      await batch.commit();
+      if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const response = await fetch('/api/send-notification', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ event: 'salary_paid', staffName: member.fullName, staffEmail: member.email, salaryAmount, commissionAmount: paymentAmount, salaryPeriod: input.period, commissionReference: input.paymentReference.trim() }),
+          });
+          if (!response.ok) console.warn('Salary saved, but email notification failed:', await response.json().catch(() => ({})));
+        } catch (emailError) { console.warn('Salary saved, but email notification could not be sent:', emailError); }
+      }
+    } catch (error) { handleFirestoreError(error, OperationType.WRITE, `staffSalaries/${id}`); }
   };
 
   const createExpense: DataContextValue['createExpense'] = async (input) => {
@@ -1477,6 +1703,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: input.department,
       position: input.position.trim(),
       role: input.role,
+      additionalRoles: (input.additionalRoles || []).filter((role) => role !== input.role),
       bankName: input.bankName?.trim() || '',
       bankAccountNumber: input.bankAccountNumber?.trim() || '',
       bankAccountName: input.bankAccountName?.trim() || '',
@@ -1525,6 +1752,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: updated.department,
       position: updated.position,
       role: updated.role,
+      additionalRoles: updated.additionalRoles || [],
       employmentStatus: updated.employmentStatus,
       updatedAt: now,
     };
@@ -1541,16 +1769,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       await batch.commit();
 
-      if (updates.employmentStatus === 'active' && existing.employmentStatus !== 'active' && firebaseUser) {
+      if (
+        updates.employmentStatus &&
+        updates.employmentStatus !== existing.employmentStatus &&
+        ['active', 'suspended', 'revoked'].includes(updates.employmentStatus) &&
+        firebaseUser
+      ) {
         try {
           const idToken = await firebaseUser.getIdToken();
-          await fetch('/api/send-notification', {
+          const response = await fetch('/api/send-notification', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ event: 'staff_approved', staffName: updated.fullName, staffEmail: updated.email }),
+            body: JSON.stringify({
+              event: updates.employmentStatus === 'active' ? 'staff_approved' : 'staff_rejected',
+              staffName: updated.fullName,
+              staffEmail: updated.email,
+            }),
           });
+          if (!response.ok) console.warn('Staff status was saved, but the email notification failed:', await response.json().catch(() => ({})));
         } catch (emailError) {
-          console.warn('Staff approval saved, but email notification could not be sent:', emailError);
+          console.warn('Staff status was saved, but the email notification could not be sent:', emailError);
         }
       }
     } catch (error) {
@@ -1577,6 +1815,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       department: updated.department,
       position: updated.position,
       role: updated.role,
+      additionalRoles: updated.additionalRoles || [],
       employmentStatus: updated.employmentStatus,
       updatedAt: now,
     };
@@ -1648,12 +1887,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         settings,
         customers,
+        customerReferrals,
         projects,
         projectFinancials,
         onboardingForms,
         invoices,
         payments,
         commissions,
+        staffSalaries,
         expenses,
         staffMembers,
         staffPublic,
@@ -1665,6 +1906,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadingData,
         createCustomer,
         updateCustomer,
+        createCustomerReferral,
+        recordCustomerReferralPayment,
         createLead,
         updateLead,
         createSalesReport,
@@ -1682,6 +1925,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         recordPayment,
         verifyPayment,
         updateCommissionPayout,
+        recordStaffSalaryPayment,
         createExpense,
         inviteStaff,
         updateStaffStatusAndRole,

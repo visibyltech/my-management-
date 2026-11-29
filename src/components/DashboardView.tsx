@@ -34,7 +34,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { firebaseUser, staffProfile, isAdmin, isFinance, isSales, isDeveloper, isSuperAdmin } = useAuth();
+  const { firebaseUser, staffProfile, isAdmin, isFinance, isSales, isDeveloper, isSuperAdmin, isSupport } = useAuth();
   const {
     customers,
     projects,
@@ -44,6 +44,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     payments,
     expenses,
     commissions,
+    staffSalaries,
     staffPublic,
     updateProjectDeveloper,
     addProjectDeliverable,
@@ -267,7 +268,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // ===================
   // DEVELOPER DASHBOARD (No Confidential Financials)
   // ===================
-  if (isDeveloper) {
+  if (isDeveloper && !isAdmin && !isFinance && !isSales && !isSupport) {
     const devProjects = projects;
     const activeDev = devProjects.filter((p) => !['Completed', 'Cancelled'].includes(p.status)).length;
     const reviewDev = devProjects.filter((p) => p.status === 'Under Review').length;
@@ -583,11 +584,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // ===================
   // SUPER ADMIN / ADMIN / FINANCE / SALES DASHBOARD
   // ===================
-  const myCommissions = commissions.filter((c) => !isSales || c.salesRepUid === firebaseUser?.uid);
+  const myCommissions = commissions.filter((c) => isSales && !isSuperAdmin ? c.salesRepUid === firebaseUser?.uid : isSuperAdmin && isSales ? c.salesRepUid === firebaseUser?.uid : true);
   const commissionEarned = myCommissions.reduce((s, c) => s + c.commissionAmount, 0);
   const commissionPaid = myCommissions
-    .filter((c) => c.payoutStatus === 'paid')
-    .reduce((s, c) => s + c.commissionAmount, 0);
+    .reduce((s, c) => s + Number(c.amountPaid ?? (c.payoutStatus === 'paid' ? c.commissionAmount : 0)), 0);
+  const mySalaryRecords = staffSalaries.filter((item) => item.staffUid === firebaseUser?.uid);
+  const salaryPaidTotal = mySalaryRecords.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
+  const salaryOutstandingTotal = mySalaryRecords.reduce((sum, item) => sum + Math.max(0, Number(item.salaryAmount || 0) - Number(item.amountPaid || 0)), 0);
 
   return (
     <div className="space-y-6">
@@ -703,6 +706,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </>
         )}
       </div>
+
+      {(isSales || mySalaryRecords.length > 0) && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {isSales && <>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Deal Commission Earned</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(commissionEarned)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Commission Paid</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(commissionPaid)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">My Commission Outstanding</p><p className="mt-1 text-xl font-bold text-amber-700">{formatNaira(Math.max(0, commissionEarned - commissionPaid))}</p></div>
+          </>}
+          {mySalaryRecords.length > 0 && <>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Paid to Me</p><p className="mt-1 text-xl font-bold text-emerald-700">{formatNaira(salaryPaidTotal)}</p></div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4"><p className="text-xs text-slate-500">Salary Outstanding</p><p className="mt-1 text-xl font-bold text-amber-700">{formatNaira(salaryOutstandingTotal)}</p></div>
+          </>}
+          {mySalaryRecords.length > 0 && <div className="sm:col-span-2 lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden"><div className="px-4 py-3 border-b border-slate-200 text-xs font-bold">My Monthly Salary Records</div><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="bg-slate-50 text-slate-500"><th className="p-3">Month</th><th className="p-3 text-right">Salary</th><th className="p-3 text-right">Paid</th><th className="p-3 text-right">Outstanding</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{mySalaryRecords.map((item) => <tr key={item.id}><td className="p-3">{item.period}</td><td className="p-3 text-right">{formatNaira(item.salaryAmount)}</td><td className="p-3 text-right text-emerald-700">{formatNaira(item.amountPaid)}</td><td className="p-3 text-right text-amber-700">{formatNaira(Math.max(0, item.salaryAmount - item.amountPaid))}</td><td className="p-3">{item.amountPaid >= item.salaryAmount ? 'Paid' : item.amountPaid > 0 ? 'Part-paid' : 'Unpaid'}</td></tr>)}</tbody></table></div></div>}
+        </section>
+      )}
 
       {/* Customer Outstanding Balance Register — reconciled to existing records */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   ExternalLink,
@@ -26,9 +26,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   onNavigate,
   onOpenOnboarding,
 }) => {
-  const { firebaseUser, staffProfile, isAdmin } = useAuth();
+  const { firebaseUser, staffProfile, isAdmin, isSuperAdmin } = useAuth();
   const {
     customers,
+    customerReferrals,
     projects,
     projectFinancials,
     invoices,
@@ -38,6 +39,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     settings,
     createCustomer,
     updateCustomer,
+    createCustomerReferral,
+    recordCustomerReferralPayment,
+    createProject,
     createOnboardingForm,
   } = useData();
 
@@ -50,6 +54,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quickMsg, setQuickMsg] = useState<string | null>(null);
+  const [showAddProject, setShowAddProject] = useState(false);
+  const [showAddReferral, setShowAddReferral] = useState(false);
+  const [payingReferral, setPayingReferral] = useState<string | null>(null);
+  const [referralPayment, setReferralPayment] = useState({ amount: '', reference: '' });
+  const [projectForm, setProjectForm] = useState({ title: '', serviceType: '', agreedPrice: '', startDate: new Date().toISOString().slice(0,10), deadline: '', description: '' });
+  const [referralForm, setReferralForm] = useState({ referredCustomerName: '', referredBusinessName: '', serviceDescription: '', referralAmount: '', notes: '' });
   const [editForm, setEditForm] = useState({ fullName: '', businessName: '', phone: '', email: '', businessAddress: '', businessCategory: '', websiteUrl: '', otherService: '', dealClosedDate: '', domainPurchaseDate: '', websiteType: '' as '' | 'static' | 'automated' | 'school_management' | 'business_management' | 'cac_registration' | 'social_media_management' | 'social_media_boost' | 'other', agreedProjectAmount: '', amountPaid: '', notes: '' });
 
   const [form, setForm] = useState({
@@ -66,6 +76,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     salesRepUid: firebaseUser?.uid || '',
     notes: '',
   });
+
+  useEffect(() => {
+    if (!selectedCustomer) return;
+    const latest = customers.find((customer) => customer.id === selectedCustomer.id);
+    if (latest && latest.updatedAt !== selectedCustomer.updatedAt) setSelectedCustomer(latest);
+  }, [customers, selectedCustomer]);
 
   // Banking-style multi-field search (Name, Business, Phone, Email, Customer ID, Account Number)
   const filteredCustomers = useMemo(() => {
@@ -178,6 +194,63 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     }
   };
 
+
+  const handlePaidInFullToggle = async (checked: boolean) => {
+    if (!selectedCustomer) return;
+    if (checked && customerBalance > 0) {
+      setQuickMsg('This customer still has an outstanding balance. Record and confirm the outstanding payments first, then mark the account as paid in full.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      await updateCustomer(selectedCustomer.id, { paidInFull: checked, paidInFullAt: checked ? now : '', paidInFullByUid: checked ? (firebaseUser?.uid || '') : '' });
+      setSelectedCustomer({ ...selectedCustomer, paidInFull: checked, paidInFullAt: checked ? now : '', paidInFullByUid: checked ? (firebaseUser?.uid || '') : '', updatedAt: now });
+      setQuickMsg(checked ? 'Customer account marked Paid in Full.' : 'Paid in Full status switched off.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update payment status.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleAddProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    setSaving(true); setError(null);
+    try {
+      const rep = staffPublic.find((staff) => staff.uid === selectedCustomer.salesRepUid);
+      await createProject({ title: projectForm.title, serviceType: projectForm.serviceType, customer: selectedCustomer, salesRepUid: selectedCustomer.salesRepUid, salesRepName: selectedCustomer.salesRepName || rep?.fullName || 'VISIBYL Rep', agreedPrice: Number(projectForm.agreedPrice || 0), startDate: projectForm.startDate, deadline: projectForm.deadline, description: projectForm.description });
+      setShowAddProject(false);
+      setProjectForm({ title: '', serviceType: '', agreedPrice: '', startDate: new Date().toISOString().slice(0,10), deadline: '', description: '' });
+      setQuickMsg('New project/service added to this customer account. Its financial record is now linked to the customer profile.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add this project.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleAddReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    setSaving(true); setError(null);
+    try {
+      await createCustomerReferral({ customer: selectedCustomer, ...referralForm, referralAmount: Number(referralForm.referralAmount) });
+      setShowAddReferral(false);
+      setReferralForm({ referredCustomerName: '', referredBusinessName: '', serviceDescription: '', referralAmount: '', notes: '' });
+      setQuickMsg('Referral reward added to this customer account.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add referral.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleReferralPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingReferral) return;
+    setSaving(true); setError(null);
+    try {
+      await recordCustomerReferralPayment(payingReferral, Number(referralPayment.amount), referralPayment.reference);
+      setPayingReferral(null);
+      setReferralPayment({ amount: '', reference: '' });
+      setQuickMsg('Referral payment recorded and added to company expenses.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to record referral payment.'); }
+    finally { setSaving(false); }
+  };
+
   const handleQuickOnboarding = async (cust: Customer) => {
     const created = await createOnboardingForm({
       customer: cust,
@@ -201,6 +274,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     ? onboardingForms.filter((f) => f.customerId === selectedCustomer.id)
     : [];
 
+  const customerReferralsList = selectedCustomer ? customerReferrals.filter((item) => item.customerId === selectedCustomer.id) : [];
+  const referralEarned = customerReferralsList.reduce((sum, item) => sum + Number(item.referralAmount || 0), 0);
+  const referralPaid = customerReferralsList.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
+
+  const customerTotalAgreed = customerProjects.length > 0 ? customerProjects.reduce((sum, project) => sum + Number(projectFinancials.get(project.id)?.agreedPrice || 0), 0) : Number(selectedCustomer?.agreedProjectAmount || 0);
   const customerTotalPaid = customerProjects.length > 0
     ? customerPayments.filter((p) => p.verificationStatus === 'confirmed').reduce((s, p) => s + p.amount, 0)
     : Number(selectedCustomer?.amountPaid || 0);
@@ -327,9 +405,18 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <div><p className="text-xs text-slate-500 mb-1">Customer Website URL</p>{selectedCustomer.websiteUrl ? <a href={selectedCustomer.websiteUrl.match(/^https?:\/\//i) ? selectedCustomer.websiteUrl : `https://${selectedCustomer.websiteUrl}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 underline break-all">{selectedCustomer.websiteUrl}</a> : <p className="text-slate-500">No website URL has been added. Use Edit Customer to enter it.</p>}</div>
                 <div><p className="text-xs text-slate-500 mb-1">Date Deal Was Closed</p><p className="font-semibold text-slate-800">{selectedCustomer.dealClosedDate || 'Not recorded'}</p></div>
                 <div><p className="text-xs text-slate-500 mb-1">Date Domain Was Bought</p><p className="font-semibold text-slate-800">{selectedCustomer.domainPurchaseDate || 'Not recorded'}</p></div>
-                <div><p className="text-xs text-slate-500 mb-1">Agreed Project Amount</p><p className="font-semibold text-slate-800">{formatNaira(Number(selectedCustomer.agreedProjectAmount || 0))}</p></div>
+                <div><p className="text-xs text-slate-500 mb-1">Agreed Project Amount</p><p className="font-semibold text-slate-800">{formatNaira(customerTotalAgreed)}</p></div>
                 <div><p className="text-xs text-slate-500 mb-1">Amount Paid (Customer Record)</p><p className="font-semibold text-emerald-700">{formatNaira(Number(selectedCustomer.amountPaid || 0))}</p></div>
               </div>
+            </section>
+
+
+            <section className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div><h4 className="text-sm font-bold text-slate-900">Account Payment Status</h4><p className="text-xs text-slate-500 mt-1">This status does not create a payment entry. Confirmed transactions remain the source of financial balances.</p></div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={Boolean(selectedCustomer.paidInFull)} disabled={!isSuperAdmin || saving} onChange={(e) => handlePaidInFullToggle(e.target.checked)} className="h-4 w-4 rounded border-slate-300" /> Paid in Full</label>
+              </div>
+              <p className={`text-xs font-semibold ${selectedCustomer.paidInFull ? 'text-emerald-700' : 'text-amber-700'}`}>{selectedCustomer.paidInFull ? 'Account marked as fully paid.' : 'Account is not marked as fully paid.'}</p>
             </section>
 
             {/* Quick Financial Summary */}
@@ -362,6 +449,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
             {/* Quick Actions */}
             <div className="flex flex-wrap gap-2.5">
+              {isSuperAdmin && <button onClick={() => setShowAddProject(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"><Plus className="w-3.5 h-3.5" /> Add Another Project / Service</button>}
+              {(isAdmin || (selectedCustomer.salesRepUid === firebaseUser?.uid)) && <button onClick={() => setShowAddReferral(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"><UserPlus className="w-3.5 h-3.5" /> Add Customer Referral</button>}
+
               <button
                 onClick={() => handleQuickOnboarding(selectedCustomer)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"
@@ -398,7 +488,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                         {fin && (
                           <div className="text-right font-mono-tabular">
                             <p className="font-bold text-slate-900">{formatNaira(fin.agreedPrice)}</p>
-                            <p className="text-slate-500">Bal: {formatNaira(fin.outstandingBalance)}</p>
+                            <p className="text-emerald-700">Paid: {formatNaira(fin.totalPaid)}</p><p className="text-slate-500">Bal: {formatNaira(fin.outstandingBalance)} · {fin.paymentStatus}</p>
                           </div>
                         )}
                       </div>
@@ -407,6 +497,13 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 </div>
               )}
             </div>
+
+
+            <section className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-bold text-slate-900">Customer Referral Earnings</h4><p className="text-xs text-slate-500 mt-1">Referrals made by this customer and rewards earned.</p></div>{(isAdmin || selectedCustomer.salesRepUid === firebaseUser?.uid) && <button onClick={() => setShowAddReferral(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Add Referral</button>}</div>
+              <div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Total Earned</p><p className="text-sm font-bold">{formatNaira(referralEarned)}</p></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Paid</p><p className="text-sm font-bold text-emerald-700">{formatNaira(referralPaid)}</p></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] text-slate-500">Outstanding</p><p className="text-sm font-bold text-amber-700">{formatNaira(Math.max(0, referralEarned-referralPaid))}</p></div></div>
+              {customerReferralsList.length === 0 ? <p className="text-xs text-slate-500">No referrals recorded for this customer yet.</p> : <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">{customerReferralsList.map((referral) => <div key={referral.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs"><div className="min-w-0"><p className="font-semibold text-slate-900">{referral.referredBusinessName || referral.referredCustomerName}</p><p className="text-slate-500">{referral.serviceDescription} · {referral.paymentStatus.replace('_',' ')}</p><p className="text-slate-500">Earned {formatNaira(referral.referralAmount)} · Paid {formatNaira(referral.amountPaid)}</p></div>{isSuperAdmin && referral.paymentStatus !== 'paid' && <button onClick={() => {setPayingReferral(referral.id);setReferralPayment({amount:String(Math.max(0,referral.referralAmount-referral.amountPaid)),reference:''});}} className="rounded-lg bg-emerald-600 px-3 py-2 text-white font-semibold">Record Payout</button>}</div>)}</div>}
+            </section>
 
             {/* Linked Onboarding Forms & Uploaded Files */}
             <div>
@@ -496,6 +593,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           </div>
         )}
       </div>
+
+
+      {showAddProject && selectedCustomer && <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-white rounded-2xl max-w-lg w-full p-5 max-h-[90vh] overflow-y-auto"><div className="flex justify-between items-center border-b pb-3"><h3 className="font-bold">Add Project or Service</h3><button type="button" onClick={()=>setShowAddProject(false)}><X className="w-4 h-4"/></button></div><form onSubmit={handleAddProject} className="mt-4 space-y-3"><label className="block text-xs font-semibold">Project / Service Name *<input required value={projectForm.title} onChange={e=>setProjectForm({...projectForm,title:e.target.value})} placeholder="e.g. Company website redesign" className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Service Category *<input required value={projectForm.serviceType} onChange={e=>setProjectForm({...projectForm,serviceType:e.target.value})} placeholder="e.g. Website, Social Media Management, Marketing" className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Agreed Amount (₦) *<input required type="number" min="0" value={projectForm.agreedPrice} onChange={e=>setProjectForm({...projectForm,agreedPrice:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><div className="grid grid-cols-2 gap-3"><label className="block text-xs font-semibold">Start Date<input required type="date" value={projectForm.startDate} onChange={e=>setProjectForm({...projectForm,startDate:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Deadline<input required type="date" min={projectForm.startDate} value={projectForm.deadline} onChange={e=>setProjectForm({...projectForm,deadline:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label></div><label className="block text-xs font-semibold">Description / Notes<textarea rows={3} value={projectForm.description} onChange={e=>setProjectForm({...projectForm,description:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><p className="text-[11px] text-slate-500">This creates a new project and its own financial record under the existing customer.</p><div className="flex justify-end gap-2"><button type="button" onClick={()=>setShowAddProject(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button><button disabled={saving} className="rounded-lg bg-[#0144D8] text-white px-4 py-2 text-xs font-semibold">{saving?'Saving…':'Add to Customer Account'}</button></div></form></div></div>}
+      {showAddReferral && selectedCustomer && <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-white rounded-2xl max-w-lg w-full p-5 max-h-[90vh] overflow-y-auto"><div className="flex justify-between items-center border-b pb-3"><h3 className="font-bold">Add Customer Referral</h3><button type="button" onClick={()=>setShowAddReferral(false)}><X className="w-4 h-4"/></button></div><form onSubmit={handleAddReferral} className="mt-4 space-y-3"><label className="block text-xs font-semibold">Referred Customer Name *<input required value={referralForm.referredCustomerName} onChange={e=>setReferralForm({...referralForm,referredCustomerName:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Referred Business Name<input value={referralForm.referredBusinessName} onChange={e=>setReferralForm({...referralForm,referredBusinessName:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Service Referred *<input required value={referralForm.serviceDescription} onChange={e=>setReferralForm({...referralForm,serviceDescription:e.target.value})} placeholder="e.g. Website development" className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Referral Reward (₦) *<input required type="number" min="1" value={referralForm.referralAmount} onChange={e=>setReferralForm({...referralForm,referralAmount:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Notes<textarea rows={2} value={referralForm.notes} onChange={e=>setReferralForm({...referralForm,notes:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><div className="flex justify-end gap-2"><button type="button" onClick={()=>setShowAddReferral(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button><button disabled={saving} className="rounded-lg bg-[#0144D8] text-white px-4 py-2 text-xs font-semibold">{saving?'Saving…':'Save Referral'}</button></div></form></div></div>}
+      {payingReferral && <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-white rounded-2xl max-w-sm w-full p-5"><h3 className="font-bold">Record Referral Payout</h3><form onSubmit={handleReferralPayment} className="mt-4 space-y-3"><label className="block text-xs font-semibold">Amount Paid (₦)<input required type="number" min="1" value={referralPayment.amount} onChange={e=>setReferralPayment({...referralPayment,amount:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><label className="block text-xs font-semibold">Payment Reference *<input required value={referralPayment.reference} onChange={e=>setReferralPayment({...referralPayment,reference:e.target.value})} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label><div className="flex justify-end gap-2"><button type="button" onClick={()=>setPayingReferral(null)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button><button disabled={saving} className="rounded-lg bg-emerald-600 text-white px-4 py-2 text-xs font-semibold">{saving?'Saving…':'Record Payment'}</button></div></form></div></div>}
 
       {editingCustomer && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">

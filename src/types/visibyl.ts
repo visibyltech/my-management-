@@ -55,6 +55,7 @@ export interface StaffMember {
   department: string;
   position: string;
   role: StaffRole;
+  additionalRoles?: StaffRole[];
   employmentStatus: EmploymentStatus;
   bankName?: string;
   bankAccountNumber?: string;
@@ -72,6 +73,7 @@ export interface StaffPublic {
   department: string;
   position: string;
   role: StaffRole;
+  additionalRoles?: StaffRole[];
   employmentStatus: EmploymentStatus;
   updatedAt: string;
 }
@@ -85,6 +87,7 @@ export interface StaffInvite {
   department: string;
   position: string;
   role: Exclude<StaffRole, 'super_admin'>;
+  additionalRoles?: StaffRole[];
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
@@ -112,6 +115,9 @@ export interface Customer {
   agreedProjectAmount?: number;
   amountPaid?: number;
   outstandingBalance?: number;
+  paidInFull?: boolean;
+  paidInFullAt?: string;
+  paidInFullByUid?: string;
   registrationDate: string;
   salesRepUid: string;
   salesRepName: string;
@@ -120,6 +126,27 @@ export interface Customer {
   createdByUid: string;
   createdAt: string;
   updatedAt: string;
+}
+
+
+export interface CustomerReferral {
+  id: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  salesRepUid: string;
+  referredCustomerName: string;
+  referredBusinessName?: string;
+  serviceDescription: string;
+  referralAmount: number;
+  amountPaid: number;
+  paymentStatus: 'unpaid' | 'partially_paid' | 'paid';
+  paymentReference?: string;
+  notes?: string;
+  createdByUid: string;
+  createdAt: string;
+  updatedAt: string;
+  paidAt?: string;
 }
 
 export interface Project {
@@ -275,6 +302,8 @@ export interface Commission {
   projectCode?: string;
   paymentId: string;
   confirmedPaymentAmount: number;
+  amountPaid?: number;
+  dealId?: string;
   commissionType: 'percentage' | 'fixed';
   commissionRate: number;
   commissionAmount: number;
@@ -282,6 +311,22 @@ export interface Commission {
   payoutReference?: string;
   approvedByUid?: string;
   paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
+export interface StaffSalary {
+  id: string;
+  staffUid: string;
+  staffName: string;
+  staffEmail: string;
+  period: string;
+  salaryAmount: number;
+  amountPaid: number;
+  paymentReference?: string;
+  paidAt?: string;
+  createdByUid: string;
   createdAt: string;
   updatedAt: string;
 }
