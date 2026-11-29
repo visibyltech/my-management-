@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   ExternalLink,
@@ -26,9 +26,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   onNavigate,
   onOpenOnboarding,
 }) => {
-  const { firebaseUser, staffProfile, isAdmin } = useAuth();
+  const { firebaseUser, staffProfile, isAdmin, isSuperAdmin } = useAuth();
   const {
     customers,
+    customerReferrals,
     projects,
     projectFinancials,
     invoices,
@@ -38,6 +39,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     settings,
     createCustomer,
     updateCustomer,
+    createCustomerReferral,
+    recordCustomerReferralPayment,
+    createProject,
     createOnboardingForm,
   } = useData();
 
@@ -50,6 +54,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quickMsg, setQuickMsg] = useState<string | null>(null);
+  const [showAddProject, setShowAddProject] = useState(false);
+  const [showAddReferral, setShowAddReferral] = useState(false);
+  const [payingReferral, setPayingReferral] = useState<string | null>(null);
+  const [referralPayment, setReferralPayment] = useState({ amount: '', reference: '' });
+  const [projectForm, setProjectForm] = useState({ title: '', serviceType: '', agreedPrice: '', startDate: new Date().toISOString().slice(0,10), deadline: '', description: '' });
+  const [referralForm, setReferralForm] = useState({ referredCustomerName: '', referredBusinessName: '', serviceDescription: '', referralAmount: '', notes: '' });
   const [editForm, setEditForm] = useState({ fullName: '', businessName: '', phone: '', email: '', businessAddress: '', businessCategory: '', websiteUrl: '', otherService: '', dealClosedDate: '', domainPurchaseDate: '', websiteType: '' as '' | 'static' | 'automated' | 'school_management' | 'business_management' | 'cac_registration' | 'social_media_management' | 'social_media_boost' | 'other', agreedProjectAmount: '', amountPaid: '', notes: '' });
 
   const [form, setForm] = useState({
@@ -66,6 +76,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     salesRepUid: firebaseUser?.uid || '',
     notes: '',
   });
+
+  useEffect(() => {
+    if (!selectedCustomer) return;
+    const latest = customers.find((customer) => customer.id === selectedCustomer.id);
+    if (latest && latest.updatedAt !== selectedCustomer.updatedAt) setSelectedCustomer(latest);
+  }, [customers, selectedCustomer]);
 
   // Banking-style multi-field search (Name, Business, Phone, Email, Customer ID, Account Number)
   const filteredCustomers = useMemo(() => {
@@ -178,6 +194,63 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     }
   };
 
+
+  const handlePaidInFullToggle = async (checked: boolean) => {
+    if (!selectedCustomer) return;
+    if (checked && customerBalance > 0) {
+      setQuickMsg('This customer still has an outstanding balance. Record and confirm the outstanding payments first, then mark the account as paid in full.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      await updateCustomer(selectedCustomer.id, { paidInFull: checked, paidInFullAt: checked ? now : '', paidInFullByUid: checked ? (firebaseUser?.uid || '') : '' });
+      setSelectedCustomer({ ...selectedCustomer, paidInFull: checked, paidInFullAt: checked ? now : '', paidInFullByUid: checked ? (firebaseUser?.uid || '') : '', updatedAt: now });
+      setQuickMsg(checked ? 'Customer account marked Paid in Full.' : 'Paid in Full status switched off.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update payment status.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleAddProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    setSaving(true); setError(null);
+    try {
+      const rep = staffPublic.find((staff) => staff.uid === selectedCustomer.salesRepUid);
+      await createProject({ title: projectForm.title, serviceType: projectForm.serviceType, customer: selectedCustomer, salesRepUid: selectedCustomer.salesRepUid, salesRepName: selectedCustomer.salesRepName || rep?.fullName || 'VISIBYL Rep', agreedPrice: Number(projectForm.agreedPrice || 0), startDate: projectForm.startDate, deadline: projectForm.deadline, description: projectForm.description });
+      setShowAddProject(false);
+      setProjectForm({ title: '', serviceType: '', agreedPrice: '', startDate: new Date().toISOString().slice(0,10), deadline: '', description: '' });
+      setQuickMsg('New project/service added to this customer account. Its financial record is now linked to the customer profile.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add this project.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleAddReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    setSaving(true); setError(null);
+    try {
+      await createCustomerReferral({ customer: selectedCustomer, ...referralForm, referralAmount: Number(referralForm.referralAmount) });
+      setShowAddReferral(false);
+      setReferralForm({ referredCustomerName: '', referredBusinessName: '', serviceDescription: '', referralAmount: '', notes: '' });
+      setQuickMsg('Referral reward added to this customer account.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add referral.'); }
+    finally { setSaving(false); }
+  };
+
+  const handleReferralPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingReferral) return;
+    setSaving(true); setError(null);
+    try {
+      await recordCustomerReferralPayment(payingReferral, Number(referralPayment.amount), referralPayment.reference);
+      setPayingReferral(null);
+      setReferralPayment({ amount: '', reference: '' });
+      setQuickMsg('Referral payment recorded and added to company expenses.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to record referral payment.'); }
+    finally { setSaving(false); }
+  };
+
   const handleQuickOnboarding = async (cust: Customer) => {
     const created = await createOnboardingForm({
       customer: cust,
@@ -200,6 +273,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const customerForms = selectedCustomer
     ? onboardingForms.filter((f) => f.customerId === selectedCustomer.id)
     : [];
+
+  const customerReferralsList = selectedCustomer ? customerReferrals.filter((item) => item.customerId === selectedCustomer.id) : [];
+  const referralEarned = customerReferralsList.reduce((sum, item) => sum + Number(item.referralAmount || 0), 0);
+  const referralPaid = customerReferralsList.reduce((sum, item) => sum + Number(item.amountPaid || 0), 0);
 
   const customerTotalPaid = customerProjects.length > 0
     ? customerPayments.filter((p) => p.verificationStatus === 'confirmed').reduce((s, p) => s + p.amount, 0)
