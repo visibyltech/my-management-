@@ -18,6 +18,7 @@ import {
   Commission,
   CompanySettings,
   Customer,
+  CustomerReferral,
   Expense,
   Invoice,
   InvoiceLineItem,
@@ -74,6 +75,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
 interface DataContextValue {
   settings: CompanySettings;
   customers: Customer[];
+  customerReferrals: CustomerReferral[];
   projects: Project[];
   projectFinancials: Map<string, ProjectFinancial>;
   onboardingForms: OnboardingForm[];
@@ -111,6 +113,8 @@ interface DataContextValue {
     notes?: string;
   }) => Promise<Customer>;
   updateCustomer: (customerId: string, updates: Partial<Customer>) => Promise<void>;
+  createCustomerReferral: (input: { customer: Customer; referredCustomerName: string; referredBusinessName?: string; serviceDescription: string; referralAmount: number; notes?: string }) => Promise<CustomerReferral>;
+  recordCustomerReferralPayment: (referralId: string, paymentAmount: number, paymentReference: string) => Promise<void>;
   createLead: (input: Omit<Lead,'id'|'submittedByUid'|'submittedByName'|'status'|'adminNotes'|'createdAt'|'updatedAt'>) => Promise<Lead>;
   updateLead: (leadId: string, updates: { status: Lead['status']; adminNotes: string }) => Promise<void>;
   createSalesReport: (input: Omit<SalesReport,'id'|'submittedByUid'|'submittedByName'|'reviewStatus'|'adminFeedback'|'reviewedByUid'|'reviewedAt'|'createdAt'|'updatedAt'>) => Promise<SalesReport>;
@@ -275,6 +279,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [settings, setSettings] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerReferrals, setCustomerReferrals] = useState<CustomerReferral[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectFinancials, setProjectFinancials] = useState<Map<string, ProjectFinancial>>(new Map());
   const [onboardingForms, setOnboardingForms] = useState<OnboardingForm[]>([]);
@@ -296,6 +301,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!authReady) return;
     if (!firebaseUser || !firebaseUser.emailVerified) {
       setCustomers([]);
+      setCustomerReferrals([]);
       setProjects([]);
       setProjectFinancials(new Map());
       setOnboardingForms([]);
@@ -437,6 +443,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (err) => handleFirestoreError(err, OperationType.LIST, 'customers')
       )
     );
+
+
+    const referralQuery = isAdmin || isFinance || isSupport
+      ? collection(db, 'customerReferrals')
+      : query(collection(db, 'customerReferrals'), where('salesRepUid', '==', uid));
+    unsubs.push(onSnapshot(
+      referralQuery,
+      (snap) => setCustomerReferrals(snap.docs.map((d) => d.data() as CustomerReferral).sort((a, b) => b.createdAt.localeCompare(a.createdAt))),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'customerReferrals')
+    ));
 
     const projQ =
       isAdmin || isFinance || isSupport
@@ -790,6 +806,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `customers/${customerId}`);
     }
+  };
+
+
+  const createCustomerReferral: DataContextValue['createCustomerReferral'] = async (input) => {
+    if (!isAdmin && (!isSales || input.customer.salesRepUid !== actorUid)) throw new Error('You are not allowed to add a referral to this customer.');
+    const referralAmount = Number(input.referralAmount);
+    if (!input.referredCustomerName.trim() || !input.serviceDescription.trim() || !Number.isFinite(referralAmount) || referralAmount <= 0) throw new Error('Enter the referred customer, service and a valid referral amount.');
+    const now = new Date().toISOString();
+    const id = makeDocId('REF');
+    const referral: CustomerReferral = {
+      id, customerId: input.customer.id, customerCode: input.customer.customerCode,
+      customerName: input.customer.businessName || input.customer.fullName,
+      salesRepUid: input.customer.salesRepUid,
+      referredCustomerName: input.referredCustomerName.trim(),
+      referredBusinessName: input.referredBusinessName?.trim() || '',
+      serviceDescription: input.serviceDescription.trim(), referralAmount,
+      amountPaid: 0, paymentStatus: 'unpaid', notes: input.notes?.trim() || '',
+      createdByUid: actorUid, createdAt: now, updatedAt: now,
+    };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'customerReferrals', id), referral);
+      appendLogAndNotif(batch, { action: 'created', entityType: 'customer_referral', entityId: id, summary: `Recorded referral reward of ₦${referralAmount.toLocaleString('en-NG')} for ${referral.customerName} from ${referral.referredCustomerName}.` });
+      await batch.commit();
+      return referral;
+    } catch (error) { handleFirestoreError(error, OperationType.CREATE, `customerReferrals/${id}`); }
+  };
+
+  const recordCustomerReferralPayment: DataContextValue['recordCustomerReferralPayment'] = async (referralId, paymentAmount, paymentReference) => {
+    if (!isSuperAdmin) throw new Error('Only Super Admin can record referral reward payments.');
+    const existing = customerReferrals.find((item) => item.id === referralId);
+    if (!existing) throw new Error('Referral record not found.');
+    const amount = Number(paymentAmount);
+    const previousPaid = Number(existing.amountPaid || 0);
+    if (!Number.isFinite(amount) || amount <= 0 || previousPaid + amount > existing.referralAmount) throw new Error('Enter a valid payment not exceeding the outstanding referral reward.');
+    if (!paymentReference.trim()) throw new Error('Enter the payment reference.');
+    const now = new Date().toISOString();
+    const nextPaid = previousPaid + amount;
+    const updated: CustomerReferral = { ...existing, amountPaid: nextPaid, paymentStatus: nextPaid >= existing.referralAmount ? 'paid' : 'partially_paid', paymentReference: paymentReference.trim(), paidAt: nextPaid >= existing.referralAmount ? now : existing.paidAt || '', updatedAt: now };
+    const expenseId = makeDocId('EXP');
+    const expense: Expense = { id: expenseId, expenseCode: generateExpenseCode(), description: `Customer referral reward — ${existing.customerName} — ${existing.referredCustomerName}`, category: 'Customer Referral Reward', amount, expenseDate: todayISO(), paymentMethod: 'Bank Transfer', responsiblePerson: existing.customerName, receiptUrl: '', receiptName: '', recordedByUid: actorUid, recordedByName: actorName, createdAt: now, updatedAt: now };
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'customerReferrals', referralId), updated);
+      batch.set(doc(db, 'expenses', expenseId), expense);
+      appendLogAndNotif(batch, { action: 'paid', entityType: 'customer_referral', entityId: referralId, summary: `Paid ₦${amount.toLocaleString('en-NG')} referral reward to ${existing.customerName}. Total paid: ₦${nextPaid.toLocaleString('en-NG')} of ₦${existing.referralAmount.toLocaleString('en-NG')}.` });
+      await batch.commit();
+    } catch (error) { handleFirestoreError(error, OperationType.WRITE, `customerReferrals/${referralId}`); }
   };
 
   const createProject: DataContextValue['createProject'] = async (input) => {
@@ -1789,6 +1853,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         settings,
         customers,
+        customerReferrals,
         projects,
         projectFinancials,
         onboardingForms,
@@ -1807,6 +1872,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadingData,
         createCustomer,
         updateCustomer,
+        createCustomerReferral,
+        recordCustomerReferralPayment,
         createLead,
         updateLead,
         createSalesReport,
