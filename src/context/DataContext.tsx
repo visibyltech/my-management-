@@ -670,8 +670,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!roles.includes('sales')) return;
       const rate = typeof staff?.commissionRateOverride === 'number' ? staff.commissionRateOverride : (settings.defaultCommissionRate || 10);
       if (rate <= 0) return;
-      const existingForDeal = commissions.filter((item) => item.customerId === customer.id);
-      if (existingForDeal.some((item) => item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`)) return;
+      const existingForDeal = commissions.filter((item) => item.customerId === customer.id && (item.dealId === customer.id || item.id === `COM-DEAL-${customer.id}`));
+      if (existingForDeal.length > 0) return;
       const alreadyEarned = existingForDeal.reduce((sum, item) => sum + Number(item.commissionAmount || 0), 0);
       const targetCommission = Math.round((dealAmount * rate) / 100);
       const remainingCommission = Math.max(0, targetCommission - alreadyEarned);
@@ -900,6 +900,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       batch.set(doc(db, 'projects', id), project);
       batch.set(doc(db, 'projectFinancials', id), financial);
+      if (isSuperAdmin && Number(input.agreedPrice) > 0) {
+        const assignedStaff = staffMembers.find((staff) => staff.uid === input.salesRepUid);
+        const assignedPublic = staffPublic.find((staff) => staff.uid === input.salesRepUid);
+        const assignedRoles = [assignedStaff?.role, ...(assignedStaff?.additionalRoles || []), assignedPublic?.role, ...(assignedPublic?.additionalRoles || [])];
+        const commissionRate = typeof assignedStaff?.commissionRateOverride === 'number' ? assignedStaff.commissionRateOverride : settings.defaultCommissionRate;
+        if (assignedRoles.includes('sales') && commissionRate > 0) {
+          const commissionId = `COM-PROJ-${id}`;
+          const projectCommission: Commission = {
+            id: commissionId, salesRepUid: input.salesRepUid,
+            salesRepName: input.salesRepName, customerId: input.customer.id,
+            customerName: input.customer.businessName, projectId: id,
+            projectCode, paymentId: `DEAL-${id}`, dealId: id,
+            confirmedPaymentAmount: Number(input.agreedPrice),
+            commissionType: 'percentage', commissionRate,
+            commissionAmount: Math.round(Number(input.agreedPrice) * commissionRate / 100),
+            payoutStatus: 'unpaid', createdAt: now, updatedAt: now,
+          };
+          batch.set(doc(db, 'commissions', commissionId), projectCommission);
+        }
+      }
       if (input.customer.paidInFull) batch.set(doc(db, 'customers', input.customer.id), { ...input.customer, paidInFull: false, paidInFullAt: '', paidInFullByUid: '', updatedAt: now });
       appendLogAndNotif(
         batch,
