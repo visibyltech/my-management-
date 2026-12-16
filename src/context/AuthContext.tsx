@@ -166,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             bankAccountNumber: invite.bankAccountNumber || '',
             bankAccountName: invite.bankAccountName || '',
             inviteId: invite.id,
+            joinedAt: invite.joinedAt || now.slice(0, 10),
             createdAt: now,
             updatedAt: now,
           };
