@@ -870,10 +870,16 @@ service cloud.firestore {
         request.resource.data.createdByUid == request.auth.uid &&
         request.auth.uid in request.resource.data.participants &&
         request.resource.data.participants is list &&
+        request.resource.data.type == 'direct' &&
+        request.resource.data.participants.size() == 2 &&
+        request.resource.data.updatedAt is timestamp ||
+      (isSuperAdmin() && request.resource.data.createdByUid == request.auth.uid &&
+        request.auth.uid in request.resource.data.participants &&
+        request.resource.data.participants is list &&
         request.resource.data.participants.size() >= 2 &&
         request.resource.data.participants.size() <= 100 &&
-        request.resource.data.type in ['direct', 'group'] &&
-        request.resource.data.updatedAt is timestamp;
+        request.resource.data.type == 'group' &&
+        request.resource.data.updatedAt is timestamp);
       allow update: if isActiveStaff() &&
         request.auth.uid in resource.data.participants &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'updatedAt']) &&
