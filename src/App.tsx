@@ -113,7 +113,7 @@ const AppContent: React.FC = () => {
   const canAccessSection = useCallback(
     (section: NavSection): boolean => {
       if (isDeveloper && !isAdmin && !isFinance && !isSales && !isSupport) {
-        return ['dashboard', 'projects', 'onboarding', 'settings'].includes(section);
+        return ['dashboard', 'projects', 'onboarding', 'chat', 'settings'].includes(section);
       }
       switch (section) {
         case 'dashboard':
