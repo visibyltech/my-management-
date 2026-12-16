@@ -860,6 +860,44 @@ service cloud.firestore {
       allow delete: if isValidId(notificationId) && isSuperAdmin();
     }
 
+    // Staff chat: only currently active staff who are conversation participants may read or write.
+    // isActiveStaff() checks the live staff document, so suspension/revocation immediately blocks access.
+    match /chatConversations/{conversationId} {
+      allow get, list: if isActiveStaff() && request.auth.uid in resource.data.participants;
+      allow create: if isActiveStaff() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.auth.uid in request.resource.data.participants &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() >= 2 &&
+        request.resource.data.participants.size() <= 100 &&
+        request.resource.data.type in ['direct', 'group'] &&
+        request.resource.data.updatedAt is timestamp;
+      allow update: if isActiveStaff() &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'updatedAt']) &&
+        request.resource.data.updatedAt is timestamp;
+      allow delete: if isSuperAdmin();
+
+      match /messages/{messageId} {
+        function isConversationParticipant() {
+          return isActiveStaff() &&
+            request.auth.uid in get(/databases/$(database)/documents/chatConversations/$(conversationId)).data.participants;
+        }
+        allow get, list: if isConversationParticipant();
+        allow create: if isConversationParticipant() &&
+          request.resource.data.senderUid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 10000 &&
+          request.resource.data.senderSurname is string &&
+          request.resource.data.senderSurname.size() <= 80 &&
+          request.resource.data.senderPosition is string &&
+          request.resource.data.senderPosition.size() <= 120 &&
+          request.resource.data.createdAt is timestamp;
+        allow update, delete: if false;
+      }
+    }
+
     // Immutable Activity Logs
     match /activityLogs/{logId} {
       allow get, list: if isAdmin();
