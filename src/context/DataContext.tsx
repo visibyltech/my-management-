@@ -113,6 +113,7 @@ interface DataContextValue {
     notes?: string;
   }) => Promise<Customer>;
   updateCustomer: (customerId: string, updates: Partial<Customer>) => Promise<void>;
+  deleteCustomer: (customerId: string) => Promise<void>;
   createCustomerReferral: (input: { customer: Customer; referredCustomerName: string; referredBusinessName?: string; serviceDescription: string; referralAmount: number; notes?: string }) => Promise<CustomerReferral>;
   recordCustomerReferralPayment: (referralId: string, paymentAmount: number, paymentReference: string) => Promise<void>;
   createLead: (input: Omit<Lead,'id'|'submittedByUid'|'submittedByName'|'status'|'adminNotes'|'createdAt'|'updatedAt'>) => Promise<Lead>;
@@ -783,6 +784,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateCustomer: DataContextValue['updateCustomer'] = async (customerId, updates) => {
     const existing = customers.find((c) => c.id === customerId);
     if (!existing) throw new Error('Customer not found.');
+    if ((updates.salesRepUid !== undefined || updates.salesRepName !== undefined) && !isSuperAdmin) throw new Error('Only Super Admin can reassign deal ownership.');
     const now = new Date().toISOString();
     const merged: Customer = {
       ...existing,
@@ -806,6 +808,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `customers/${customerId}`);
     }
+  };
+
+  const deleteCustomer: DataContextValue['deleteCustomer'] = async (customerId) => {
+    if (!isSuperAdmin) throw new Error('Only Super Admin can delete customers.');
+    const existing = customers.find((customer) => customer.id === customerId);
+    if (!existing) throw new Error('Customer not found. Refresh and try again.');
+    try {
+      await deleteDoc(doc(db, 'customers', customerId));
+      const logBatch = writeBatch(db);
+      appendLogAndNotif(logBatch, { action: 'deleted', entityType: 'customer', entityId: customerId, summary: `Deleted customer record ${existing.businessName} (${existing.customerCode}). Linked financial and project records were retained for audit history.` });
+      await logBatch.commit();
+    } catch (error) { handleFirestoreError(error, OperationType.DELETE, `customers/${customerId}`); }
   };
 
 
@@ -1906,6 +1920,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadingData,
         createCustomer,
         updateCustomer,
+        deleteCustomer,
         createCustomerReferral,
         recordCustomerReferralPayment,
         createLead,
