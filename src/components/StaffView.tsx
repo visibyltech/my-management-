@@ -15,6 +15,9 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     customers,
     payments,
     commissions,
+    staffSalaries,
+    updateCommissionPayout,
+    recordStaffSalaryPayment,
     inviteStaff,
     updateStaffStatusAndRole,
     revokeStaffInvite,
@@ -26,6 +29,10 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [salaryPeriod, setSalaryPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [salaryAmount, setSalaryAmount] = useState('');
+  const [salaryPayment, setSalaryPayment] = useState('');
+  const [salaryReference, setSalaryReference] = useState('');
 
   const [inviteForm, setInviteForm] = useState({
     fullName: '',
@@ -158,6 +165,16 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
       <div className="bg-white border border-slate-200 rounded-2xl p-5"><p className="text-[10px] uppercase tracking-widest text-[#0144D8] font-bold">VISIBYL TECHNOLOGIES · STAFF PROFILE</p><h2 className="text-2xl font-bold text-slate-950 mt-2">{profile.fullName}</h2><p className="text-sm text-slate-500">{profile.position} · {profile.department}</p></div>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden"><table className="w-full text-sm"><tbody className="divide-y divide-slate-100">{rows.map(([label, value]) => <tr key={label}><th className="text-left p-4 w-2/5 text-slate-500 font-semibold bg-slate-50">{label}</th><td className="p-4 text-slate-900">{value}</td></tr>)}</tbody></table></div>
       {isSuperAdmin && <button onClick={() => { setSelectedStaff(null); openEditStaff(profile); }} className="px-4 py-2.5 rounded-lg bg-[#0144D8] text-white text-sm font-semibold">Manage Staff Record</button>}
+      <section className="rounded-2xl border bg-white p-4 space-y-3">
+        <h3 className="font-bold">Closed deals & commission</h3>
+        <p className="text-sm">Total accrued: <b>{formatNaira(commissions.filter(c=>c.salesRepUid===profile.uid).reduce((sum,c)=>sum+c.commissionAmount,0))}</b> · Outstanding: <b className="text-amber-700">{formatNaira(commissions.filter(c=>c.salesRepUid===profile.uid).reduce((sum,c)=>sum+c.commissionAmount-(c.amountPaid??(c.payoutStatus==='paid'?c.commissionAmount:0)),0))}</b></p>
+        <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50"><th className="p-2 text-left">Deal / Project</th><th className="p-2 text-left">Commission</th><th className="p-2 text-left">Paid</th><th className="p-2 text-left">Status</th><th className="p-2">Action</th></tr></thead><tbody>{commissions.filter(c=>c.salesRepUid===profile.uid).map(c=><tr key={c.id} className="border-t"><td className="p-2">{c.projectCode||c.customerName||c.projectId}</td><td className="p-2">{formatNaira(c.commissionAmount)}</td><td className="p-2">{formatNaira(c.amountPaid??(c.payoutStatus==='paid'?c.commissionAmount:0))}</td><td className="p-2">{c.payoutStatus}</td><td className="p-2">{isSuperAdmin&&c.payoutStatus!=='paid'&&<button onClick={async()=>{try{await updateCommissionPayout(c.id,'paid', 'Staff payout');setStatusMsg('Commission payment recorded and synced.');}catch(e){setStatusMsg(e instanceof Error?e.message:'Commission payout failed.');}} className="rounded bg-[#0144D8] px-2 py-1 text-white">Mark paid</button>}</td></tr>)}</tbody></table></div>
+      </section>
+      <section className="rounded-2xl border bg-white p-4 space-y-3">
+        <h3 className="font-bold">Salary payments</h3>
+        {isSuperAdmin&&<form onSubmit={async e=>{e.preventDefault();try{await recordStaffSalaryPayment({staffUid:profile.uid,period:salaryPeriod,salaryAmount:Number(salaryAmount),paymentAmount:Number(salaryPayment),paymentReference:salaryReference});setStatusMsg('Salary payment recorded and synced to staff profile.');setSalaryPayment('');setSalaryReference('');}catch(err){setStatusMsg(err instanceof Error?err.message:'Salary payment failed.');}} className="grid grid-cols-2 gap-2"><label className="text-xs">Month<input type="month" value={salaryPeriod} onChange={e=>setSalaryPeriod(e.target.value)} className="mt-1 w-full rounded border p-2"/></label><label className="text-xs">Monthly salary (₦)<input type="number" min="1" value={salaryAmount} onChange={e=>setSalaryAmount(e.target.value)} required className="mt-1 w-full rounded border p-2"/></label><label className="text-xs">Amount paid (₦)<input type="number" min="1" value={salaryPayment} onChange={e=>setSalaryPayment(e.target.value)} required className="mt-1 w-full rounded border p-2"/></label><label className="text-xs">Payment reference<input value={salaryReference} onChange={e=>setSalaryReference(e.target.value)} className="mt-1 w-full rounded border p-2"/></label><button className="col-span-2 rounded bg-[#0144D8] p-2 text-white font-semibold">Record salary payment</button></form>}
+        <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-slate-50"><th className="p-2 text-left">Month</th><th className="p-2 text-left">Salary</th><th className="p-2 text-left">Paid</th><th className="p-2 text-left">Status</th></tr></thead><tbody>{staffSalaries.filter(s=>s.staffUid===profile.uid).sort((a,b)=>b.period.localeCompare(a.period)).map(s=><tr key={s.id} className="border-t"><td className="p-2">{s.period}</td><td className="p-2">{formatNaira(s.salaryAmount)}</td><td className="p-2">{formatNaira(s.amountPaid)}</td><td className="p-2">{s.amountPaid>=s.salaryAmount?'Paid':'Part-paid'}</td></tr>)}</tbody></table>{!staffSalaries.some(s=>s.staffUid===profile.uid)&&<p className="p-3 text-slate-500">No salary records yet.</p>}</div>
+      </section>
     </div>;
   }
 
