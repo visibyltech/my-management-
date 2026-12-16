@@ -23,6 +23,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
   const [deptFilter, setDeptFilter] = useState<string>('all');
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -37,6 +38,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     bankName: '',
     bankAccountNumber: '',
     bankAccountName: '',
+    joinedAt: new Date().toISOString().slice(0, 10),
   });
 
   const [editForm, setEditForm] = useState({
@@ -85,6 +87,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
         bankName: '',
         bankAccountNumber: '',
         bankAccountName: '',
+        joinedAt: new Date().toISOString().slice(0, 10),
       });
     } finally {
       setSaving(false);
@@ -139,6 +142,24 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     await updateStaffStatusAndRole(member.uid, { employmentStatus: nextStatus });
     setStatusMsg(`${member.fullName} status updated to ${nextStatus}.`);
   };
+
+  if (selectedStaff) {
+    const profile = staffMembers.find((member) => member.uid === selectedStaff.uid) || selectedStaff;
+    const rows: [string, string][] = [
+      ['Staff name', profile.fullName], ['Staff ID', profile.staffCode], ['Email', profile.email],
+      ['Phone', profile.phone || 'Not provided'], ['Department', profile.department], ['Position', profile.position],
+      ['Permission role', profile.role.replace('_', ' ')], ['Additional roles', (profile.additionalRoles || []).join(', ') || 'None'],
+      ['Date joined', profile.joinedAt ? formatDate(profile.joinedAt) : formatDate(profile.createdAt)],
+      ['Employment status', profile.employmentStatus], ['Bank name', profile.bankName || 'Not provided'],
+      ['Account name', profile.bankAccountName || 'Not provided'], ['Account number', profile.bankAccountNumber || 'Not provided'],
+    ];
+    return <div className="space-y-5">
+      <button onClick={() => setSelectedStaff(null)} className="text-sm font-semibold text-[#0144D8]">← Back to Team & Workforce</button>
+      <div className="bg-white border border-slate-200 rounded-2xl p-5"><p className="text-[10px] uppercase tracking-widest text-[#0144D8] font-bold">VISIBYL TECHNOLOGIES · STAFF PROFILE</p><h2 className="text-2xl font-bold text-slate-950 mt-2">{profile.fullName}</h2><p className="text-sm text-slate-500">{profile.position} · {profile.department}</p></div>
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden"><table className="w-full text-sm"><tbody className="divide-y divide-slate-100">{rows.map(([label, value]) => <tr key={label}><th className="text-left p-4 w-2/5 text-slate-500 font-semibold bg-slate-50">{label}</th><td className="p-4 text-slate-900">{value}</td></tr>)}</tbody></table></div>
+      {isSuperAdmin && <button onClick={() => { setSelectedStaff(null); openEditStaff(profile); }} className="px-4 py-2.5 rounded-lg bg-[#0144D8] text-white text-sm font-semibold">Manage Staff Record</button>}
+    </div>;
+  }
 
   return (
     <div className="space-y-5">
@@ -234,7 +255,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                   .reduce((s, c) => s + c.commissionAmount, 0);
 
                 return (
-                  <tr key={member.uid} className="hover:bg-slate-50/70">
+                  <tr key={member.uid} onClick={() => setSelectedStaff(member)} className="hover:bg-blue-50/70 cursor-pointer">
                     <td className="py-3.5 px-5">
                       <p className="font-bold text-slate-900">{member.fullName}</p>
                       <p className="text-slate-500 font-mono-tabular">
@@ -392,6 +413,10 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                     onChange={(e) => setInviteForm({ ...inviteForm, phone: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Date Joined *</label>
+                  <input required type="date" value={inviteForm.joinedAt} onChange={(e) => setInviteForm({ ...inviteForm, joinedAt: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Department *</label>
