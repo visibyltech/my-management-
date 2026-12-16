@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Receipt,
   Search,
   Settings,
@@ -60,6 +61,7 @@ export const Layout: React.FC<LayoutProps> = ({
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'projects', label: 'Projects', icon: Briefcase },
         { id: 'onboarding', label: 'Onboarding', icon: FileCheck2 },
+        { id: 'chat', label: 'Team Chat', icon: MessageCircle },
         { id: 'settings', label: 'Settings', icon: Settings },
       ];
     }
@@ -67,6 +69,7 @@ export const Layout: React.FC<LayoutProps> = ({
     const items: NavItem[] = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'customers', label: 'Customers', icon: Users },
+      { id: 'chat', label: 'Team Chat', icon: MessageCircle },
     ];
 
     if (isSuperAdmin) {
