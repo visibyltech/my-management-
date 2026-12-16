@@ -48,6 +48,17 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
     commissionRateOverride: '',
   });
 
+  const departmentOptions = useMemo(
+    () => Array.from(new Set([
+      ...(settings.departments || []),
+      ...staffMembers.map((member) => member.department),
+      ...staffInvites.map((invite) => invite.department),
+      editForm.department,
+      inviteForm.department,
+    ].map((department) => department?.trim()).filter((department): department is string => Boolean(department)))),
+    [settings.departments, staffMembers, staffInvites, editForm.department, inviteForm.department]
+  );
+
   const filteredStaff = useMemo(() => {
     if (deptFilter === 'all') return staffMembers;
     return staffMembers.filter((s) => s.department === deptFilter);
@@ -171,7 +182,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-[11px] font-medium text-slate-500">Departments</p>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-[#0144D8]">{settings.departments.length}</p>
+          <p className="mt-1 text-2xl font-bold tracking-tight text-[#0144D8]">{departmentOptions.length}</p>
         </div>
       </div>
 
@@ -185,7 +196,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
         >
           All Departments ({staffMembers.length})
         </button>
-        {settings.departments.map((dept) => (
+        {departmentOptions.map((dept) => (
           <button
             key={dept}
             onClick={() => setDeptFilter(dept)}
@@ -389,7 +400,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
                     onChange={(e) => setInviteForm({ ...inviteForm, department: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    {settings.departments.map((d) => (
+                    {departmentOptions.map((d) => (
                       <option key={d} value={d}>{d}</option>
                     ))}
                   </select>
