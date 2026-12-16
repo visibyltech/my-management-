@@ -129,7 +129,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'staffCode', 'fullName', 'email', 'phone', 'department', 'position',
           'role', 'additionalRoles', 'employmentStatus', 'bankName', 'bankAccountNumber', 'bankAccountName',
-          'commissionRateOverride', 'inviteId', 'createdAt', 'updatedAt'
+          'commissionRateOverride', 'inviteId', 'joinedAt', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
         data.staffCode is string && data.staffCode.size() >= 5 && data.staffCode.size() <= 32 &&
@@ -146,6 +146,7 @@ service cloud.firestore {
         (!('bankAccountName' in data) || (data.bankAccountName is string && data.bankAccountName.size() <= 120)) &&
         (!('commissionRateOverride' in data) || (data.commissionRateOverride is number && data.commissionRateOverride >= 0 && data.commissionRateOverride <= 100)) &&
         (!('inviteId' in data) || isValidId(data.inviteId)) &&
+        (!('joinedAt' in data) || (data.joinedAt is string && data.joinedAt.size() <= 40)) &&
         data.createdAt is string && data.createdAt.size() <= 64 &&
         data.updatedAt is string && data.updatedAt.size() <= 64;
     }
@@ -175,7 +176,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'staffCode', 'fullName', 'email', 'phone', 'department', 'position',
-          'role', 'additionalRoles', 'bankName', 'bankAccountNumber', 'bankAccountName',
+          'role', 'additionalRoles', 'bankName', 'bankAccountNumber', 'bankAccountName', 'joinedAt',
           'status', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -190,6 +191,7 @@ service cloud.firestore {
         (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
         (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 20)) &&
         (!('bankAccountName' in data) || (data.bankAccountName is string && data.bankAccountName.size() <= 120)) &&
+        (!('joinedAt' in data) || (data.joinedAt is string && data.joinedAt.size() <= 40)) &&
         data.status in ['invited', 'claimed', 'revoked'] &&
         data.createdByUid is string && data.createdByUid.size() <= 128 &&
         data.createdAt is string && data.createdAt.size() <= 64 &&
