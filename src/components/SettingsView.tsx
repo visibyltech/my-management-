@@ -54,6 +54,40 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  const handleAddDepartment = async () => {
+    const department = newDept.trim();
+    if (!department || settings.departments.some((item) => item.toLowerCase() === department.toLowerCase())) return;
+    const departments = [...settings.departments, department];
+    setSavingCompany(true);
+    setCompanyMsg(null);
+    try {
+      await updateCompanySettings({ ...settings, departments });
+      setCompanyForm((current) => ({ ...current, departments }));
+      setNewDept('');
+      setCompanyMsg(`Department "${department}" saved and synced with Staff Management.`);
+    } catch (error) {
+      setCompanyMsg(error instanceof Error ? error.message : 'Unable to save department. Please try again.');
+    } finally {
+      setSavingCompany(false);
+    }
+  };
+
+  const handleRemoveDepartment = async (department: string) => {
+    const departments = settings.departments.filter((item) => item !== department);
+    if (departments.length === 0) return;
+    setSavingCompany(true);
+    setCompanyMsg(null);
+    try {
+      await updateCompanySettings({ ...settings, departments });
+      setCompanyForm((current) => ({ ...current, departments }));
+      setCompanyMsg(`Department "${department}" removed from the company list.`);
+    } catch (error) {
+      setCompanyMsg(error instanceof Error ? error.message : 'Unable to remove department. Please try again.');
+    } finally {
+      setSavingCompany(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
@@ -265,13 +299,9 @@ export const SettingsView: React.FC = () => {
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      if (newDept.trim() && !companyForm.departments.includes(newDept.trim())) {
-                        setCompanyForm({ ...companyForm, departments: [...companyForm.departments, newDept.trim()] });
-                        setNewDept('');
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                    onClick={handleAddDepartment}
+                    disabled={savingCompany || !newDept.trim()}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -283,13 +313,9 @@ export const SettingsView: React.FC = () => {
                       {companyForm.departments.length > 1 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setCompanyForm({
-                              ...companyForm,
-                              departments: companyForm.departments.filter((x) => x !== d),
-                            })
-                          }
-                          className="text-slate-400 hover:text-red-600"
+                          onClick={() => handleRemoveDepartment(d)}
+                          disabled={savingCompany}
+                          className="text-slate-400 hover:text-red-600 disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
