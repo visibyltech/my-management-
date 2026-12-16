@@ -21,6 +21,7 @@ import { ReportsView } from './components/ReportsView';
 import { LeadsView } from './components/LeadsView';
 import { SalesReportsView } from './components/SalesReportsView';
 import { SettingsView } from './components/SettingsView';
+import { ChatView } from './components/ChatView';
 import { NavSection } from './types/visibyl';
 
 function extractOnboardingIdFromLocation(): string | null {
@@ -131,7 +132,8 @@ const AppContent: React.FC = () => {
         case 'salesReports':
           return isSuperAdmin || isSales;
         case 'commissions':
-          return isSuperAdmin || isActiveStaff;
+        case 'chat':
+          return isActiveStaff;
         default:
           return false;
       }
@@ -247,6 +249,7 @@ const AppContent: React.FC = () => {
         {effectiveSection === 'expenses' && <ExpensesView />}
         {effectiveSection === 'reports' && <ReportsView />}
         {effectiveSection === 'settings' && <SettingsView />}
+        {effectiveSection === 'chat' && <ChatView />}
       </Layout>
       <OfflineIndicator />
     </>
