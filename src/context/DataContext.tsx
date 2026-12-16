@@ -236,6 +236,7 @@ interface DataContextValue {
     bankName?: string;
     bankAccountNumber?: string;
     bankAccountName?: string;
+    joinedAt?: string;
   }) => Promise<StaffInvite>;
   updateStaffStatusAndRole: (
     uid: string,
@@ -1721,6 +1722,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       bankName: input.bankName?.trim() || '',
       bankAccountNumber: input.bankAccountNumber?.trim() || '',
       bankAccountName: input.bankAccountName?.trim() || '',
+      joinedAt: input.joinedAt || now.slice(0, 10),
       status: 'invited',
       createdByUid: actorUid,
       createdAt: now,
