@@ -9,6 +9,7 @@ import {
   Search,
   UserPlus,
   X,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -39,6 +40,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     settings,
     createCustomer,
     updateCustomer,
+    deleteCustomer,
     createCustomerReferral,
     recordCustomerReferralPayment,
     createProject,
@@ -60,7 +62,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [referralPayment, setReferralPayment] = useState({ amount: '', reference: '' });
   const [projectForm, setProjectForm] = useState({ title: '', serviceType: '', agreedPrice: '', startDate: new Date().toISOString().slice(0,10), deadline: '', description: '' });
   const [referralForm, setReferralForm] = useState({ referredCustomerName: '', referredBusinessName: '', serviceDescription: '', referralAmount: '', notes: '' });
-  const [editForm, setEditForm] = useState({ fullName: '', businessName: '', phone: '', email: '', businessAddress: '', businessCategory: '', websiteUrl: '', otherService: '', dealClosedDate: '', domainPurchaseDate: '', websiteType: '' as '' | 'static' | 'automated' | 'school_management' | 'business_management' | 'cac_registration' | 'social_media_management' | 'social_media_boost' | 'other', agreedProjectAmount: '', amountPaid: '', notes: '' });
+  const [editForm, setEditForm] = useState({ fullName: '', businessName: '', phone: '', email: '', businessAddress: '', businessCategory: '', websiteUrl: '', otherService: '', dealClosedDate: '', domainPurchaseDate: '', websiteType: '' as '' | 'static' | 'automated' | 'school_management' | 'business_management' | 'cac_registration' | 'social_media_management' | 'social_media_boost' | 'other', agreedProjectAmount: '', amountPaid: '', notes: '', salesRepUid: '', salesRepName: '' });
 
   const [form, setForm] = useState({
     fullName: '',
@@ -172,6 +174,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       agreedProjectAmount: String(customer.agreedProjectAmount ?? 0),
       amountPaid: String(customer.amountPaid ?? 0),
       notes: customer.notes || '',
+      salesRepUid: customer.salesRepUid || '',
+      salesRepName: customer.salesRepName || '',
     });
     setEditingCustomer(customer);
     setError(null);
@@ -183,8 +187,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     setSaving(true);
     setError(null);
     try {
-      await updateCustomer(editingCustomer.id, { ...editForm, agreedProjectAmount: Number(editForm.agreedProjectAmount || 0), amountPaid: Number(editForm.amountPaid || 0) });
-      setSelectedCustomer({ ...editingCustomer, ...editForm });
+      const assignedRep = isSuperAdmin ? staffPublic.find((staff) => staff.uid === editForm.salesRepUid) : undefined;
+      const updates = { ...editForm, agreedProjectAmount: Number(editForm.agreedProjectAmount || 0), amountPaid: Number(editForm.amountPaid || 0), ...(isSuperAdmin && assignedRep ? { salesRepUid: assignedRep.uid, salesRepName: assignedRep.fullName } : {}) };
+      await updateCustomer(editingCustomer.id, updates);
+      setSelectedCustomer({ ...editingCustomer, ...updates });
       setEditingCustomer(null);
       setQuickMsg('Customer details updated successfully.');
     } catch (err) {
@@ -194,6 +200,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     }
   };
 
+
+  const handleDeleteCustomer = async (customer: Customer) => {
+    if (!isSuperAdmin) return;
+    const confirmed = window.confirm(`Permanently delete customer ${customer.businessName} (${customer.customerCode})? Financial history and linked records are retained.`);
+    if (!confirmed) return;
+    setSaving(true); setError(null);
+    try {
+      await deleteCustomer(customer.id);
+      setSelectedCustomer(null);
+      setQuickMsg('Customer record deleted. Linked financial and project history has been retained.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete customer.'); }
+    finally { setSaving(false); }
+  };
 
   const handlePaidInFullToggle = async (checked: boolean) => {
     if (!selectedCustomer) return;
@@ -445,6 +464,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               <button onClick={() => openEditCustomer(selectedCustomer)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 <Pencil className="w-3.5 h-3.5" /> Edit Customer
               </button>
+              {isSuperAdmin && <button onClick={() => handleDeleteCustomer(selectedCustomer)} disabled={saving} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" /> Delete Customer</button>}
             </div>
 
             {/* Quick Actions */}
@@ -626,6 +646,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Deal Was Closed</label><input type="date" value={editForm.dealClosedDate} onChange={(e) => setEditForm({ ...editForm, dealClosedDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Domain Was Bought</label><input type="date" value={editForm.domainPurchaseDate} onChange={(e) => setEditForm({ ...editForm, domainPurchaseDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div></div>
                 </div>
               </div>
+              {isSuperAdmin && <div className="border-t border-slate-200 pt-3"><h4 className="text-xs font-bold text-slate-800 mb-2">Deal Ownership</h4><label className="block text-xs font-semibold text-slate-700 mb-1">Person who closed this deal</label><select value={editForm.salesRepUid} onChange={(e) => { const rep = staffPublic.find((staff) => staff.uid === e.target.value); setEditForm({ ...editForm, salesRepUid: e.target.value, salesRepName: rep?.fullName || "" }); }} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"><option value="">Select salesperson</option>{staffPublic.filter((staff) => staff.employmentStatus === "active").map((staff) => <option key={staff.uid} value={staff.uid}>{staff.fullName} · {staff.department}</option>)}</select></div>}
               <div className="border-t border-slate-200 pt-3"><h4 className="text-xs font-bold text-slate-800 mb-3">Important Dates</h4><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Deal Was Closed</label><input type="date" value={editForm.dealClosedDate} onChange={(e) => setEditForm({ ...editForm, dealClosedDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Domain Was Bought</label><input type="date" value={editForm.domainPurchaseDate} onChange={(e) => setEditForm({ ...editForm, domainPurchaseDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div></div></div>
               <div className="border-t border-slate-200 pt-3"><h4 className="text-xs font-bold text-slate-800 mb-3">Important Dates</h4><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Deal Was Closed</label><input type="date" value={form.dealClosedDate} onChange={(e) => setForm({ ...form, dealClosedDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div><div><label className="block text-xs font-semibold text-slate-700 mb-1">Date Domain Was Bought</label><input type="date" value={form.domainPurchaseDate} onChange={(e) => setForm({ ...form, domainPurchaseDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div></div></div>
               <div className="border-t border-slate-200 pt-3">
