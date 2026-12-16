@@ -25,7 +25,8 @@ export type NavSection =
   | 'reports'
   | 'leads'
   | 'salesReports'
-  | 'settings';
+  | 'settings'
+  | 'chat';
 
 export interface CompanySettings {
   companyName: string;
@@ -62,6 +63,7 @@ export interface StaffMember {
   bankAccountName?: string;
   commissionRateOverride?: number;
   inviteId?: string;
+  joinedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -91,6 +93,7 @@ export interface StaffInvite {
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
+  joinedAt?: string;
   status: 'invited' | 'claimed' | 'revoked';
   createdByUid: string;
   createdAt: string;
