@@ -121,6 +121,7 @@ export function daysUntil(dateStr?: string): number | null {
 
 export const DEFAULT_DEPARTMENTS = [
   'Sales and Marketing',
+  'Head of Sales',
   'Administration',
   'Development',
   'Customer Support',
