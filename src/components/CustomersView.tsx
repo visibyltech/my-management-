@@ -472,13 +472,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               {isSuperAdmin && <button onClick={() => setShowAddProject(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"><Plus className="w-3.5 h-3.5" /> Add Another Project / Service</button>}
               {(isAdmin || (selectedCustomer.salesRepUid === firebaseUser?.uid)) && <button onClick={() => setShowAddReferral(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"><UserPlus className="w-3.5 h-3.5" /> Add Customer Referral</button>}
 
-              <button
-                onClick={() => handleQuickOnboarding(selectedCustomer)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6]"
-              >
-                <FileCheck2 className="w-3.5 h-3.5" />
-                <span>Generate Onboarding Link</span>
-              </button>
               {onNavigate && (
                 <button
                   onClick={() => onNavigate('invoices')}
