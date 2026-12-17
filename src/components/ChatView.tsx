@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 
 type Conversation = { id: string; title?: string; type: 'direct' | 'group'; participants: string[]; participantLabels?: Record<string,string>; lastMessage?: string; updatedAt?: any; createdByUid: string };
-type ChatMessage = { id: string; text: string; senderUid: string; senderSurname: string; senderPosition: string; createdAt?: any };
+type ChatMessage = { id: string; text: string; senderUid: string; senderSurname: string; senderPosition: string; createdAt?: any; deliveredTo?: string[]; readBy?: string[] };
 
 const surname = (name: string) => (name || 'Staff').trim().split(/\s+/).filter(Boolean).slice(-1)[0] || 'Staff';
 
@@ -14,6 +14,7 @@ export const ChatView: React.FC = () => {
   const { firebaseUser, staffProfile, isActiveStaff, isSuperAdmin } = useAuth();
   const { staffPublic } = useData();
   const uid = firebaseUser?.uid || '';
+  const canChat = isActiveStaff || isSuperAdmin;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -29,16 +30,16 @@ export const ChatView: React.FC = () => {
   const currentOtherParticipants = current?.participants.filter(p => p !== uid) || [];
 
   useEffect(() => {
-    if (!uid || !isActiveStaff) return;
+    if (!uid || !canChat) return;
     const q = query(collection(db, 'chatConversations'), where('participants', 'array-contains', uid));
     return onSnapshot(q, snap => setConversations(snap.docs.map(d => ({ ...(d.data() as Conversation), id: d.id })).sort((a,b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0))), e => setError(e.message));
-  }, [uid, isActiveStaff]);
+  }, [uid, canChat]);
 
   useEffect(() => {
-    if (!activeId || !uid || !isActiveStaff) { setMessages([]); return; }
+    if (!activeId || !uid || !canChat) { setMessages([]); return; }
     const q = query(collection(db, 'chatConversations', activeId, 'messages'), orderBy('createdAt', 'asc'));
     return onSnapshot(q, snap => setMessages(snap.docs.map(d => ({ ...(d.data() as ChatMessage), id: d.id }))), e => setError(e.message));
-  }, [activeId, uid, isActiveStaff]);
+  }, [activeId, uid, canChat]);
 
   const openDirect = async (personUid: string) => {
     if (!uid || personUid === uid) return;
@@ -77,16 +78,16 @@ export const ChatView: React.FC = () => {
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || !current || !uid || !isActiveStaff) return;
+    if (!text || !current || !uid || !canChat) return;
     const label = surname(staffProfile?.fullName || firebaseUser?.displayName || 'Staff');
     try {
-      await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp() });
+      await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp(), deliveredTo: [uid], readBy: [uid] });
       await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: text, updatedAt: serverTimestamp() });
       setDraft('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Message could not be sent.'); }
   };
 
-  if (!isActiveStaff) return <div className="p-6 text-sm text-slate-600">Chat is available to active staff only.</div>;
+  if (!canChat) return <div className="p-6 text-sm text-slate-600">Chat is available to active staff and Super Admin.</div>;
 
   return <div className="h-[calc(100dvh-9rem)] min-h-[520px] bg-white border border-slate-200 rounded-2xl overflow-hidden flex shadow-sm">
     <aside className={`w-full sm:w-80 border-r border-slate-200 flex-col ${activeId ? 'hidden sm:flex' : 'flex'}`}>
