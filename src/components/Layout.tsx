@@ -57,7 +57,7 @@ export const Layout: React.FC<LayoutProps> = ({
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
-  useEffect(() => { const uid = firebaseUser?.uid; if (!uid) { setUnreadChatCount(0); return; } const q = query(collection(db, 'chatConversations'), where('participants', 'array-contains', uid)); return onSnapshot(q, snap => setUnreadChatCount(snap.docs.filter(d => Array.isArray(d.data().unreadFor) && d.data().unreadFor.includes(uid)).length), () => setUnreadChatCount(0)); }, [firebaseUser?.uid]);
+  useEffect(() => { const uid = firebaseUser?.uid; if (!uid) { setUnreadChatCount(0); return; } const q = query(collection(db, 'chatConversations'), where('participants', 'array-contains', uid)); return onSnapshot(q, snap => setUnreadChatCount(snap.docs.reduce((total, d) => total + (Number(d.data().unreadCountByUid?.[uid]) || (Array.isArray(d.data().unreadFor) && d.data().unreadFor.includes(uid) ? 1 : 0)), 0)), () => setUnreadChatCount(0)); }, [firebaseUser?.uid]);
 
   const navItems: NavItem[] = useMemo(() => {
     if (isDeveloper) {
