@@ -150,7 +150,7 @@ interface DataContextValue {
   ) => Promise<void>;
 
   createOnboardingForm: (input: {
-    customer: Customer;
+    customer?: Customer;
     servicePurchased: string;
     projectId?: string;
     developerUid?: string;
@@ -942,7 +942,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           action: 'created',
           entityType: 'project',
           entityId: id,
-          summary: `Created project ${project.title} (${projectCode}) for ${input.customer.businessName}`,
+          summary: `Created project ${project.title} (${projectCode}) for ${input.customer?.businessName || 'new prospect'}`,
         },
         {
           targetRole: input.developerUid ? 'staff' : 'admins',
@@ -1107,19 +1107,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const form: OnboardingForm = {
       id,
       formCode: generateOnboardingCode(),
-      customerId: input.customer.id,
-      customerCode: input.customer.customerCode,
-      customerEmail: input.customer.email.toLowerCase().trim(),
+      customerId: input.customer?.id || '',
+      customerCode: input.customer?.customerCode || '',
+      customerEmail: (input.customer?.email || '').toLowerCase().trim(),
       projectId: input.projectId || '',
-      salesRepUid: input.customer.salesRepUid || actorUid,
+      salesRepUid: input.customer?.salesRepUid || actorUid,
       developerUid: input.developerUid || '',
       status: 'Pending',
-      fullName: input.customer.fullName,
-      businessName: input.customer.businessName,
-      phone: input.customer.phone,
-      email: input.customer.email,
-      businessAddress: input.customer.businessAddress,
-      businessCategory: input.customer.businessCategory || '',
+      fullName: input.customer?.fullName || '',
+      businessName: input.customer?.businessName || '',
+      phone: input.customer?.phone || '',
+      email: input.customer?.email || '',
+      businessAddress: input.customer?.businessAddress || '',
+      businessCategory: input.customer?.businessCategory || '',
       servicePurchased: input.servicePurchased,
       businessDescription: '',
       requirementsDescription: '',
