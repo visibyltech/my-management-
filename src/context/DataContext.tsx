@@ -1107,6 +1107,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const form: OnboardingForm = {
       id,
       formCode: generateOnboardingCode(),
+      prospectForm: !input.customer,
       customerId: input.customer?.id || '',
       customerCode: input.customer?.customerCode || '',
       customerEmail: (input.customer?.email || '').toLowerCase().trim(),
