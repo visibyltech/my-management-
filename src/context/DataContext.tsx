@@ -1138,7 +1138,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         action: 'created',
         entityType: 'onboardingForm',
         entityId: id,
-        summary: `Generated onboarding form ${form.formCode} for ${input.customer.businessName}`,
+        summary: `Generated onboarding form ${form.formCode} for ${input.customer?.businessName || 'new prospect'}`,
       });
       await batch.commit();
       return form;
