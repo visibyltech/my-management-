@@ -60,18 +60,19 @@ export const PublicOnboardingForm: React.FC<PublicOnboardingFormProps> = ({ form
         }
         const data = fSnap.data() as OnboardingForm;
         setFormDoc(data);
-        setFullName(data.fullName || '');
-        setBusinessName(data.businessName || '');
-        setPhone(data.phone || '');
-        setEmail(data.email || '');
-        setBusinessAddress(data.businessAddress || '');
-        setBusinessCategory(data.businessCategory || '');
+        const freshProspect = (data as OnboardingForm & { prospectForm?: boolean }).prospectForm === true;
+        setFullName(freshProspect ? '' : data.fullName || '');
+        setBusinessName(freshProspect ? '' : data.businessName || '');
+        setPhone(freshProspect ? '' : data.phone || '');
+        setEmail(freshProspect ? '' : data.email || '');
+        setBusinessAddress(freshProspect ? '' : data.businessAddress || '');
+        setBusinessCategory(freshProspect ? '' : data.businessCategory || '');
         setServicePurchased(data.servicePurchased || DEFAULT_COMPANY_SETTINGS.services[0]);
-        setBusinessDescription(data.businessDescription || '');
-        setRequirementsDescription(data.requirementsDescription || '');
-        setServiceSpecificAnswers(data.serviceSpecificAnswers || {});
-        setLogoUrl(data.logoUrl || '');
-        setAttachmentUrls(data.attachmentUrls || []);
+        setBusinessDescription(freshProspect ? '' : data.businessDescription || '');
+        setRequirementsDescription(freshProspect ? '' : data.requirementsDescription || '');
+        setServiceSpecificAnswers(freshProspect ? {} : data.serviceSpecificAnswers || {});
+        setLogoUrl(freshProspect ? '' : data.logoUrl || '');
+        setAttachmentUrls(freshProspect ? [] : data.attachmentUrls || []);
         if (data.status !== 'Pending') {
           setSubmittedOk(true);
         }
