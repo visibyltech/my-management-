@@ -207,7 +207,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <span className="relative"><Icon className="w-4 h-4 shrink-0" />{item.id === 'chat' && unreadChatCount > 0 && <span className="absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">{unreadChatCount > 99 ? '99+' : unreadChatCount}</span>}</span>
                 <span>{item.label}</span>
               </button>
             );
@@ -473,7 +473,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   active ? 'text-[#0144D8]' : 'text-slate-500'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <span className="relative"><Icon className="w-5 h-5" />{item.id === 'chat' && unreadChatCount > 0 && <span className="absolute -top-2 -right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">{unreadChatCount > 99 ? '99+' : unreadChatCount}</span>}</span>
                 <span className="text-[10px] font-semibold truncate max-w-[64px]">{item.label}</span>
               </button>
             );
