@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { MessageCircle, Send, Users, Plus, ArrowLeft } from 'lucide-react';
-import { db } from '../lib/firebase';
+import { db, storage } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 
 type Conversation = { id: string; title?: string; type: 'direct' | 'group'; participants: string[]; participantLabels?: Record<string,string>; lastMessage?: string; updatedAt?: any; createdByUid: string };
-type ChatMessage = { id: string; text: string; senderUid: string; senderSurname: string; senderPosition: string; createdAt?: any; deliveredTo?: string[]; readBy?: string[] };
+type ChatMessage = { id: string; text: string; audioUrl?: string; senderUid: string; senderSurname: string; senderPosition: string; createdAt?: any; deliveredTo?: string[]; readBy?: string[] };
 
 const surname = (name: string) => (name || 'Staff').trim().split(/\s+/).filter(Boolean).slice(-1)[0] || 'Staff';
 
@@ -23,6 +24,9 @@ export const ChatView: React.FC = () => {
   const [groupName, setGroupName] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   const activeStaff = useMemo(() => staffPublic.filter(s => s.employmentStatus === 'active'), [staffPublic]);
   const directoryStaff = useMemo(() => staffPublic.filter(s => s.employmentStatus === 'active' && s.uid !== uid), [staffPublic, uid]);
@@ -38,7 +42,7 @@ export const ChatView: React.FC = () => {
   useEffect(() => {
     if (!activeId || !uid || !canChat) { setMessages([]); return; }
     const q = query(collection(db, 'chatConversations', activeId, 'messages'), orderBy('createdAt', 'asc'));
-    return onSnapshot(q, snap => setMessages(snap.docs.map(d => ({ ...(d.data() as ChatMessage), id: d.id }))), e => setError(e.message));
+    return onSnapshot(q, snap => { const incoming = snap.docs.map(d => ({ ...(d.data() as ChatMessage), id: d.id })); setMessages(incoming); incoming.filter(m => m.senderUid !== uid && !(m.readBy || []).includes(uid)).forEach(m => updateDoc(doc(db, 'chatConversations', activeId, 'messages', m.id), { deliveredTo: arrayUnion(uid), readBy: arrayUnion(uid) }).catch(() => {})); updateDoc(doc(db, 'chatConversations', activeId), { unreadFor: arrayRemove(uid) }).catch(() => {}); }, e => setError(e.message));
   }, [activeId, uid, canChat]);
 
   const openDirect = async (personUid: string) => {
@@ -82,10 +86,36 @@ export const ChatView: React.FC = () => {
     const label = surname(staffProfile?.fullName || firebaseUser?.displayName || 'Staff');
     try {
       await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp(), deliveredTo: [uid], readBy: [uid] });
-      await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: text, updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: text, lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), updatedAt: serverTimestamp() });
       setDraft('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Message could not be sent.'); }
   };
+
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = event => { if (event.data.size) audioChunksRef.current.push(event.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        if (!current || !uid || audioChunksRef.current.length === 0) return;
+        try {
+          const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+          const audioRef = ref(storage, `visibyl/chat-audio/${current.id}/${uid}_${Date.now()}.webm`);
+          await uploadBytes(audioRef, blob);
+          const audioUrl = await getDownloadURL(audioRef);
+          const label = surname(staffProfile?.fullName || firebaseUser?.displayName || 'Staff');
+          await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text: 'Voice note', audioUrl, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp(), deliveredTo: [uid], readBy: [uid] });
+          await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: '🎤 Voice note', lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), updatedAt: serverTimestamp() });
+        } catch (err) { setError(err instanceof Error ? err.message : 'Voice note could not be sent.'); }
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch (err) { setError('Microphone access denied or unavailable.'); }
+  };
+  const stopVoiceRecording = () => { recorderRef.current?.stop(); setRecording(false); };
 
   if (!canChat) return <div className="p-6 text-sm text-slate-600">Chat is available to active staff and Super Admin.</div>;
 
@@ -99,8 +129,8 @@ export const ChatView: React.FC = () => {
     <section className={`flex-1 min-w-0 flex-col bg-[#F5F7FB] ${activeId?'flex':'hidden sm:flex'}`}>
       {current ? <><header className="p-3 sm:p-4 bg-white border-b flex items-center gap-3"><button className="sm:hidden" onClick={()=>setActiveId('')}><ArrowLeft/></button><div className="w-9 h-9 rounded-full bg-blue-100 text-[#0144D8] flex items-center justify-center"><MessageCircle size={18}/></div><div className="min-w-0"><p className="font-bold text-sm">{current.type==='group'?current.title:(current.participantLabels?.[current.participants.find(p=>p!==uid)||'']||'Direct chat')}</p><p className="text-[11px] text-slate-500">{current.type==='group'?current.participants.length+' members · tap a member to DM':'Private conversation'}</p></div></header>
       {current.type==='group' && <div className="px-3 py-2 bg-white border-b flex gap-2 overflow-x-auto">{currentOtherParticipants.map(personUid=><button key={personUid} onClick={()=>openDirect(personUid)} className="shrink-0 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0144D8]">DM {current.participantLabels?.[personUid] || surname(activeStaff.find(s=>s.uid===personUid)?.fullName || 'Staff')}</button>)}</div>}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">{messages.map(m=><div key={m.id} className={`flex ${m.senderUid===uid?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${m.senderUid===uid?'bg-[#DCE8FF] rounded-br-sm':'bg-white rounded-bl-sm'}`}><p className="text-[11px] font-bold text-[#0144D8] mb-1">{m.senderSurname} <span className="font-medium text-slate-500">({m.senderPosition})</span></p><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p><p className="text-[10px] text-slate-400 text-right mt-1">{m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : 'Sending…'}</p></div></div>)}</div>
-      <form onSubmit={sendMessage} className="p-3 bg-white border-t flex gap-2"><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Type a message…" className="flex-1 min-w-0 rounded-full border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0144D8]"/><button type="submit" disabled={!draft.trim()} className="w-11 h-11 rounded-full bg-[#0144D8] text-white flex items-center justify-center disabled:opacity-40"><Send size={18}/></button></form></> : <div className="flex-1 flex items-center justify-center text-center p-6"><div><MessageCircle className="mx-auto text-slate-300 mb-3" size={42}/><p className="font-semibold text-slate-700">Your team, connected.</p><p className="text-xs text-slate-500 mt-1">Tap a colleague below to open a private DM. Only Super Admin can create groups.</p></div></div>}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">{messages.map(m=><div key={m.id} className={`flex ${m.senderUid===uid?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${m.senderUid===uid?'bg-[#DCE8FF] rounded-br-sm':'bg-white rounded-bl-sm'}`}><p className="text-[11px] font-bold text-[#0144D8] mb-1">{m.senderSurname} <span className="font-medium text-slate-500">({m.senderPosition})</span></p><p className="text-sm whitespace-pre-wrap break-words">{m.audioUrl ? '🎤 Voice note' : m.text}</p>{m.audioUrl && <audio controls preload="metadata" src={m.audioUrl} className="mt-2 max-w-full"/>}<p className="text-[10px] text-slate-400 text-right mt-1">{m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : 'Sending…'}</p>{m.senderUid===uid && <p className={`text-[10px] text-right ${current.participants.filter(p=>p!==uid).every(p=>(m.readBy||[]).includes(p))?'text-blue-600 font-semibold':''}`}>{current.participants.filter(p=>p!==uid).every(p=>(m.readBy||[]).includes(p))?'Seen ✓✓':current.participants.filter(p=>p!==uid).every(p=>(m.deliveredTo||[]).includes(p))?'Delivered ✓✓':'Sent ✓'}</p>}</div></div>)}</div>
+      <form onSubmit={sendMessage} className="p-3 bg-white border-t flex gap-2"><button type="button" onClick={recording?stopVoiceRecording:startVoiceRecording} className={`px-3 rounded-full border text-xs font-semibold ${recording?'bg-red-600 text-white':'text-slate-600'}`}>{recording?'Stop ●':'Voice'}</button><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Type a message…" className="flex-1 min-w-0 rounded-full border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0144D8]"/><button type="submit" disabled={!draft.trim()} className="w-11 h-11 rounded-full bg-[#0144D8] text-white flex items-center justify-center disabled:opacity-40"><Send size={18}/></button></form></> : <div className="flex-1 flex items-center justify-center text-center p-6"><div><MessageCircle className="mx-auto text-slate-300 mb-3" size={42}/><p className="font-semibold text-slate-700">Your team, connected.</p><p className="text-xs text-slate-500 mt-1">Tap a colleague below to open a private DM. Only Super Admin can create groups.</p></div></div>}
       {error && <p className="px-3 py-2 text-xs text-red-700 bg-red-50">{error}</p>}
     </section>
   </div>;
