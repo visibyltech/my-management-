@@ -63,7 +63,7 @@ export const PublicOnboardingForm: React.FC<PublicOnboardingFormProps> = ({ form
         setFullName(data.fullName || '');
         setBusinessName(data.businessName || '');
         setPhone(data.phone || '');
-        setEmail(data.email || data.customerEmail || '');
+        setEmail(data.email || '');
         setBusinessAddress(data.businessAddress || '');
         setBusinessCategory(data.businessCategory || '');
         setServicePurchased(data.servicePurchased || DEFAULT_COMPANY_SETTINGS.services[0]);
