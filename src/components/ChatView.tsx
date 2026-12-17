@@ -51,7 +51,10 @@ export const ChatView: React.FC = () => {
     };
     try {
       const conversationRef = doc(db, 'chatConversations', id);
-      const existingConversation = await getDoc(conversationRef);\n      if (!existingConversation.exists()) {\n        await setDoc(conversationRef, { type: 'direct', participants, participantLabels: labels, createdByUid: uid, updatedAt: serverTimestamp(), lastMessage: '' });\n      }
+      const existingConversation = await getDoc(conversationRef);
+      if (!existingConversation.exists()) {
+        await setDoc(conversationRef, { type: 'direct', participants, participantLabels: labels, createdByUid: uid, updatedAt: serverTimestamp(), lastMessage: '' });
+      }
       setConversations(prev => prev.some(item => item.id === id) ? prev : [{ id, type: 'direct', participants, participantLabels: labels, createdByUid: uid, lastMessage: '', updatedAt: { seconds: Date.now()/1000 } }, ...prev]);
       setActiveId(id);
       setGroupMode(false);
