@@ -22,7 +22,6 @@ export const OnboardingGeneratorView: React.FC<OnboardingGeneratorViewProps> = (
   } = useData();
 
   const [showModal, setShowModal] = useState(false);
-  const [customerId, setCustomerId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [developerUid, setDeveloperUid] = useState('');
   const [servicePurchased, setServicePurchased] = useState(settings.services[0] || '');
@@ -36,8 +35,7 @@ export const OnboardingGeneratorView: React.FC<OnboardingGeneratorViewProps> = (
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const customer = customers.find((c) => c.id === customerId);
-    if (!customer) return;
+    const customer = undefined;
     setSaving(true);
     try {
       const created = await createOnboardingForm({
@@ -47,7 +45,6 @@ export const OnboardingGeneratorView: React.FC<OnboardingGeneratorViewProps> = (
         developerUid: developerUid || undefined,
       });
       setShowModal(false);
-      setCustomerId('');
       setProjectId('');
       setDeveloperUid('');
       setViewingForm(created);
@@ -92,10 +89,7 @@ export const OnboardingGeneratorView: React.FC<OnboardingGeneratorViewProps> = (
         </div>
         {!isDeveloper && (
           <button
-            onClick={() => {
-              setCustomerId(customers[0]?.id || '');
-              setShowModal(true);
-            }}
+            onClick={() => setShowModal(true)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0144D8] text-white text-xs font-semibold hover:bg-[#0133A6] whitespace-nowrap self-start"
           >
             <Plus className="w-4 h-4" />
@@ -111,7 +105,7 @@ export const OnboardingGeneratorView: React.FC<OnboardingGeneratorViewProps> = (
             <div className="p-10 text-center">
               <FileCheck2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-700">No onboarding forms yet</p>
-              <p className="text-xs text-slate-500 mt-1">Generate a private onboarding form to share with a registered customer.</p>
+              <p className="text-xs text-slate-500 mt-1">Generate a fresh branded form link for a new prospect.</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
