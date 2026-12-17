@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, increment, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { MessageCircle, Send, Users, Plus, ArrowLeft } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
@@ -42,7 +42,7 @@ export const ChatView: React.FC = () => {
   useEffect(() => {
     if (!activeId || !uid || !canChat) { setMessages([]); return; }
     const q = query(collection(db, 'chatConversations', activeId, 'messages'), orderBy('createdAt', 'asc'));
-    return onSnapshot(q, snap => { const incoming = snap.docs.map(d => ({ ...(d.data() as ChatMessage), id: d.id })); setMessages(incoming); incoming.filter(m => m.senderUid !== uid && !(m.readBy || []).includes(uid)).forEach(m => updateDoc(doc(db, 'chatConversations', activeId, 'messages', m.id), { deliveredTo: arrayUnion(uid), readBy: arrayUnion(uid) }).catch(() => {})); updateDoc(doc(db, 'chatConversations', activeId), { unreadFor: arrayRemove(uid) }).catch(() => {}); }, e => setError(e.message));
+    return onSnapshot(q, snap => { const incoming = snap.docs.map(d => ({ ...(d.data() as ChatMessage), id: d.id })); setMessages(incoming); incoming.filter(m => m.senderUid !== uid && !(m.readBy || []).includes(uid)).forEach(m => updateDoc(doc(db, 'chatConversations', activeId, 'messages', m.id), { deliveredTo: arrayUnion(uid), readBy: arrayUnion(uid) }).catch(() => {})); updateDoc(doc(db, 'chatConversations', activeId), { unreadFor: arrayRemove(uid), [`unreadCountByUid.${uid}`]: 0 }).catch(() => {}); }, e => setError(e.message));
   }, [activeId, uid, canChat]);
 
   const openDirect = async (personUid: string) => {
@@ -86,7 +86,7 @@ export const ChatView: React.FC = () => {
     const label = surname(staffProfile?.fullName || firebaseUser?.displayName || 'Staff');
     try {
       await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp(), deliveredTo: [uid], readBy: [uid] });
-      await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: text, lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: text, lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), ...Object.fromEntries(current.participants.filter(p => p !== uid).map(p => [`unreadCountByUid.${p}`, increment(1)])), updatedAt: serverTimestamp() });
       setDraft('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Message could not be sent.'); }
   };
@@ -107,7 +107,7 @@ export const ChatView: React.FC = () => {
           const audioUrl = await getDownloadURL(audioRef);
           const label = surname(staffProfile?.fullName || firebaseUser?.displayName || 'Staff');
           await addDoc(collection(db, 'chatConversations', current.id, 'messages'), { text: 'Voice note', audioUrl, senderUid: uid, senderSurname: label, senderPosition: staffProfile?.position || 'Staff', createdAt: serverTimestamp(), deliveredTo: [uid], readBy: [uid] });
-          await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: '🎤 Voice note', lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), updatedAt: serverTimestamp() });
+          await updateDoc(doc(db, 'chatConversations', current.id), { lastMessage: '🎤 Voice note', lastSenderUid: uid, unreadFor: current.participants.filter(p => p !== uid), ...Object.fromEntries(current.participants.filter(p => p !== uid).map(p => [`unreadCountByUid.${p}`, increment(1)])), updatedAt: serverTimestamp() });
         } catch (err) { setError(err instanceof Error ? err.message : 'Voice note could not be sent.'); }
       };
       recorderRef.current = recorder;
