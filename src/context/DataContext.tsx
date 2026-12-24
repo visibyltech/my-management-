@@ -57,9 +57,9 @@ import {
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   companyName: 'VISIBYL Technologies',
   tagline: 'From unseen to unforgettable.',
-  companyEmail: 'hello@visibyltechnologies.com',
-  companyPhone: '+234 800 847 4295',
-  companyAddress: 'Lagos, Nigeria',
+  companyEmail: 'contact@visibyltechnologies.biz',
+  companyPhone: '090 5597 7663 / 080 36 06 6798',
+  companyAddress: 'Office 10, BS Plaza, Ologuneru Road, Eleyele, Ibadan',
   bankAccountName: 'Visibyl Technologies',
   bankName: 'Kuda Bank',
   bankAccountNumber: '3003411811',
