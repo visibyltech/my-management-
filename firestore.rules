@@ -391,7 +391,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.id) &&
         data.invoiceNumber is string && data.invoiceNumber.matches('^VSB-INV-[0-9]{4}-[0-9]{4,8}$') &&
-        isValidId(data.customerId) &&
+        (data.customerId == '' || isValidId(data.customerId)) &&
         (!('customerCode' in data) || (data.customerCode is string && data.customerCode.size() <= 32)) &&
         data.customerName is string && data.customerName.size() <= 120 &&
         (!('customerBusinessName' in data) || (data.customerBusinessName is string && data.customerBusinessName.size() <= 160)) &&
