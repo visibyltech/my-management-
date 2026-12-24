@@ -1291,28 +1291,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'invoices', id), invoice);
-      appendLogAndNotif(
-        batch,
-        {
-          action: 'created',
-          entityType: 'invoice',
-          entityId: id,
-          summary: `Issued invoice ${invoice.invoiceNumber} for ${invoice.customerBusinessName} (₦${totalAmount.toLocaleString('en-NG')})`,
-        },
-        outstandingBalance > 0
-          ? {
-              targetRole: 'admins',
-              type: 'outstanding_balance',
-              title: 'New Invoice Issued',
-              message: `${invoice.invoiceNumber} issued to ${invoice.customerBusinessName} with balance ₦${outstandingBalance.toLocaleString('en-NG')}.`,
-              entityType: 'invoice',
-              entityId: id,
-            }
-          : undefined
-      );
-      await batch.commit();
+      // Save the invoice independently so a secondary activity-log or notification
+      // permission failure cannot block invoice issuance for authorized staff.
+      await setDoc(doc(db, 'invoices', id), invoice);
+
+      // Audit log and admin notification are ancillary. Attempt them separately;
+      // their failure must not make the user think a successfully saved invoice failed.
+      try {
+        const followUpBatch = writeBatch(db);
+        appendLogAndNotif(
+          followUpBatch,
+          {
+            action: 'created',
+            entityType: 'invoice',
+            entityId: id,
+            summary: `Issued invoice ${invoice.invoiceNumber} for ${invoice.customerBusinessName} (₦${totalAmount.toLocaleString('en-NG')})`,
+          },
+          outstandingBalance > 0
+            ? {
+                targetRole: 'admins',
+                type: 'outstanding_balance',
+                title: 'New Invoice Issued',
+                message: `${invoice.invoiceNumber} issued to ${invoice.customerBusinessName} with balance ₦${outstandingBalance.toLocaleString('en-NG')}.`,
+                entityType: 'invoice',
+                entityId: id,
+              }
+            : undefined
+        );
+        await followUpBatch.commit();
+      } catch (followUpError) {
+        console.error('Invoice saved, but audit log/notification failed:', followUpError);
+      }
       return invoice;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `invoices/${id}`);
