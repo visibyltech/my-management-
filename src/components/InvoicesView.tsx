@@ -332,7 +332,7 @@ export const InvoicesView: React.FC<{ initialSelectedId?: string | null }> = ({ 
                     </div>
                   </button>
                 );
-              })}}
+              })}
             </div>
           )}
         </div>
