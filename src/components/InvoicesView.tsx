@@ -409,9 +409,11 @@ export const InvoicesView: React.FC<{ initialSelectedId?: string | null }> = ({ 
 
                     <div className="sm:text-right space-y-2 text-xs">
                       <p className="text-[11px] uppercase tracking-wider font-bold text-[#0144D8]">Issued By</p>
-                      <p className="text-sm font-bold text-slate-900">{settings.companyName}</p>
-                      <p className="text-slate-600">{settings.companyAddress}</p>
-                      <p className="text-slate-600 break-all">{settings.companyEmail} · {settings.companyPhone}</p>
+                      <p className="text-sm font-bold text-slate-900">VISIBYL Technologies</p>
+                      <p className="text-slate-600">Office 10, BS Plaza, Ologuneru Road, Eleyele, Ibadan</p>
+                      <p className="text-slate-600 break-all">contact@visibyltechnologies.biz</p>
+                      <p className="text-slate-600">090 5597 7663 · 080 36 06 6798</p>
+                      <p className="text-slate-600">www.visibyltechnologies.biz</p>
                       <div className="pt-3 space-y-1 font-mono-tabular">
                         <p className="text-slate-600">
                           Issue Date: <span className="font-semibold text-slate-900">{formatDate(selectedInvoice.issueDate)}</span>
