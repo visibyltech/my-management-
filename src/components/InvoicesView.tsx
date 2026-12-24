@@ -142,11 +142,17 @@ export const InvoicesView: React.FC<{ initialSelectedId?: string | null }> = ({ 
       let message = error instanceof Error ? error.message : String(error);
       try {
         const parsed = JSON.parse(message);
-        message = parsed.error || parsed.message || message;
+        if (parsed.authInfo || parsed.operationType || parsed.path) {
+          const authEmail = parsed.authInfo?.email || 'unknown account';
+          const verified = parsed.authInfo?.emailVerified === true ? 'verified' : parsed.authInfo?.emailVerified === false ? 'NOT verified' : 'unknown verification';
+          message = `${parsed.error || parsed.message || 'Firestore rejected the request'} (operation: ${parsed.operationType || 'unknown'}, path: ${parsed.path || 'unknown'}, account: ${authEmail}, email: ${verified})`;
+        } else {
+          message = parsed.error || parsed.message || message;
+        }
       } catch {
         // Keep the original readable error when it is not JSON.
       }
-      setFormError(`Invoice was not issued: ${message}. Please check your connection and try again.`);
+      setFormError(`Invoice was not issued: ${message}. Please share this full diagnostic with the Super Admin so the exact rule failure can be identified.`);
     } finally {
       setSaving(false);
     }
