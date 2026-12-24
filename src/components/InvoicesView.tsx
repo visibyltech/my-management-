@@ -159,58 +159,57 @@ export const InvoicesView: React.FC<{ initialSelectedId?: string | null }> = ({ 
   };
 
   const createInvoicePdf = async (invoice: Invoice) => {
-    // Create a true text-based A4 PDF with controlled page breaks, not a screenshot of the mobile invoice.
     const pdf = new jsPDF('p', 'mm', 'a4');
     const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
-    const M = 16, CW = W - 2 * M;
-    const blue: [number, number, number] = [1, 68, 216];
-    const ink: [number, number, number] = [30, 41, 59];
-    const gray: [number, number, number] = [100, 116, 139];
-    const cash = (v: number) => formatNaira(Number(v || 0), true);
-    let y = 16;
-    const page = () => { pdf.addPage(); y = 16; };
-    const space = (h: number) => { if (y + h > H - 20) page(); };
+    const M = 17, CW = W - 2 * M;
+    const blue: [number, number, number] = [1, 68, 216], ink: [number, number, number] = [30, 41, 59], gray: [number, number, number] = [100, 116, 139];
+    // Keep Naira symbol visible in jsPDF's built-in fonts by using a clear NGN prefix.
+    const cash = (v: number) => `NGN ${new Intl.NumberFormat('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0))}`;
+    let y=17;
+    const newPage=()=>{pdf.addPage();y=17;};
+    const ensure=(h:number)=>{if(y+h>H-23)newPage();};
+    // Header panel with the real VISIBYL logo tucked into the left corner.
+    pdf.setFillColor(...blue);pdf.roundedRect(M,y,CW,42,2,2,'F');
+    try {
+      const logo = new Image(); logo.crossOrigin='anonymous'; logo.src='/visibyl-logo-full.png';
+      await new Promise<void>((resolve,reject)=>{logo.onload=()=>resolve();logo.onerror=()=>reject(new Error('Logo load failed'));});
+      pdf.addImage(logo,'PNG',M+4,y+5,27,11);
+    } catch { pdf.setTextColor(255,255,255);pdf.setFont('helvetica','bold');pdf.setFontSize(11);pdf.text('VISIBYL Technologies',M+4,y+12); }
+    pdf.setTextColor(255,255,255);pdf.setFont('helvetica','bold');pdf.setFontSize(9);pdf.text('VISIBYL Technologies',M+35,y+10);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(8);
+    pdf.text('Office 10, BS Plaza, Ologuneru Road, Eleyele, Ibadan',M+35,y+17);
+    pdf.text('090 5597 7663  |  080 36 06 6798',M+35,y+24);
+    pdf.text('contact@visibyltechnologies.biz',M+35,y+31);
+    pdf.text('www.visibyltechnologies.biz',M+35,y+36);
+    pdf.setFont('helvetica','bold');pdf.setFontSize(10);pdf.text('INVOICE',W-M-4,y+10,{align:'right'});
+    pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(invoice.invoiceNumber,W-M-4,y+18,{align:'right'});pdf.text(`Status: ${invoice.status}`,W-M-4,y+25,{align:'right'});
+    y+=53;
 
-    pdf.setFillColor(...blue); pdf.roundedRect(M, y, CW, 34, 2, 2, 'F');
-    pdf.setTextColor(255,255,255); pdf.setFont('helvetica','bold'); pdf.setFontSize(15);
-    pdf.text('VISIBYL Technologies', M+5, y+8);
-    pdf.setFont('helvetica','normal'); pdf.setFontSize(7.5);
-    pdf.text('Office 10, BS Plaza, Ologuneru Road, Eleyele, Ibadan', M+5, y+14);
-    pdf.text('090 5597 7663  |  080 36 06 6798', M+5, y+20);
-    pdf.text('contact@visibyltechnologies.biz  |  www.visibyltechnologies.biz', M+5, y+26);
-    pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('INVOICE', W-M-5, y+8, {align:'right'});
-    pdf.setFont('helvetica','normal'); pdf.setFontSize(7.5);
-    pdf.text(invoice.invoiceNumber, W-M-5, y+14, {align:'right'});
-    pdf.text(`Status: ${invoice.status}`, W-M-5, y+20, {align:'right'});
-    y += 42;
+    pdf.setTextColor(...blue);pdf.setFont('helvetica','bold');pdf.setFontSize(9);pdf.text('BILL TO',M,y);
+    pdf.setTextColor(...ink);pdf.setFontSize(12);pdf.text(invoice.customerBusinessName||invoice.customerName||'Customer',M,y+8);
+    pdf.setFont('helvetica','normal');pdf.setTextColor(...gray);pdf.setFontSize(9);
+    let cy=y+15;
+    const client=[invoice.customerBusinessName&&invoice.customerName?`Attn: ${invoice.customerName}`:'',invoice.customerEmail||'',invoice.customerPhone||'',invoice.customerAddress||''].filter(Boolean);
+    client.forEach(line=>{const lines=pdf.splitTextToSize(line,CW*.58);pdf.text(lines,M,cy);cy+=Math.max(5,lines.length*4.5);});
+    pdf.setTextColor(...ink);pdf.setFontSize(9);pdf.text(`Issue Date: ${formatDate(invoice.issueDate)}`,W-M,y+8,{align:'right'});pdf.text(`Payment Due: ${formatDate(invoice.dueDate)}`,W-M,y+14,{align:'right'});
+    y=Math.max(cy,y+25)+9;
 
-    pdf.setTextColor(...blue); pdf.setFont('helvetica','bold'); pdf.setFontSize(8); pdf.text('BILL TO', M, y);
-    pdf.setTextColor(...ink); pdf.setFontSize(10); pdf.text(invoice.customerBusinessName || invoice.customerName || 'Customer', M, y+6);
-    pdf.setFont('helvetica','normal'); pdf.setTextColor(...gray); pdf.setFontSize(8);
-    let cy=y+11;
-    const client=[invoice.customerBusinessName && invoice.customerName ? `Attn: ${invoice.customerName}` : '',invoice.customerEmail||'',invoice.customerPhone||'',invoice.customerAddress||''].filter(Boolean);
-    client.forEach(line=>{pdf.text(pdf.splitTextToSize(line,CW*.55),M,cy);cy+=4.5;});
-    pdf.setTextColor(...ink); pdf.text(`Issue Date: ${formatDate(invoice.issueDate)}`,W-M,y+6,{align:'right'});
-    pdf.text(`Payment Due: ${formatDate(invoice.dueDate)}`,W-M,y+11,{align:'right'});
-    y=Math.max(cy,y+17)+6;
+    const head=()=>{pdf.setFillColor(241,245,249);pdf.rect(M,y,CW,10,'F');pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.setFontSize(9);pdf.text('Description',M+3,y+6.5);pdf.text('Qty',M+CW*.61,y+6.5,{align:'right'});pdf.text('Unit Price',M+CW*.80,y+6.5,{align:'right'});pdf.text('Amount',W-M-3,y+6.5,{align:'right'});y+=10;};
+    head();pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.setTextColor(...ink);
+    (invoice.items||[]).forEach(item=>{const lines=pdf.splitTextToSize(item.description||'Item / service',CW*.46);const rh=Math.max(12,lines.length*5+5);ensure(rh+10);if(y===17)head();pdf.text(lines,M+3,y+6);pdf.text(String(item.quantity??1),M+CW*.61,y+6,{align:'right'});pdf.text(cash(item.unitPrice),M+CW*.80,y+6,{align:'right'});pdf.text(cash(item.total),W-M-3,y+6,{align:'right'});pdf.setDrawColor(226,232,240);pdf.line(M,y+rh,W-M,y+rh);y+=rh;});
 
-    const tableHead=()=>{pdf.setFillColor(241,245,249);pdf.rect(M,y,CW,8,'F');pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.setFontSize(7.5);pdf.text('Description',M+3,y+5.3);pdf.text('Qty',M+CW*.62,y+5.3,{align:'right'});pdf.text('Unit Price',M+CW*.80,y+5.3,{align:'right'});pdf.text('Amount',W-M-3,y+5.3,{align:'right'});y+=8;};
-    tableHead(); pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(...ink);
-    (invoice.items||[]).forEach(item=>{const lines=pdf.splitTextToSize(item.description||'Item / service',CW*.47);const rh=Math.max(8,lines.length*4+3);space(rh+8);if(y===16)tableHead();pdf.text(lines,M+3,y+4.5);pdf.text(String(item.quantity??1),M+CW*.62,y+4.5,{align:'right'});pdf.text(cash(item.unitPrice),M+CW*.80,y+4.5,{align:'right'});pdf.text(cash(item.total),W-M-3,y+4.5,{align:'right'});pdf.setDrawColor(226,232,240);pdf.line(M,y+rh,W-M,y+rh);y+=rh;});
+    ensure(44);y+=10;pdf.setFillColor(248,250,252);pdf.roundedRect(M,y,CW,34,2,2,'F');
+    pdf.setFont('helvetica','normal');pdf.setFontSize(10);pdf.setTextColor(...gray);pdf.text('Amount Charged',M+5,y+9);pdf.text('Amount Already Paid',M+5,y+17);
+    pdf.setFont('helvetica','bold');pdf.setTextColor(...ink);pdf.text(cash(invoice.totalAmount),W-M-5,y+9,{align:'right'});pdf.setTextColor(5,150,105);pdf.text(cash(invoice.amountPaid),W-M-5,y+17,{align:'right'});
+    pdf.setTextColor(...blue);pdf.setFontSize(12);pdf.text('Outstanding Balance',M+5,y+28);pdf.text(cash(invoice.outstandingBalance),W-M-5,y+28,{align:'right'});y+=43;
 
-    space(34);y+=6;pdf.setFillColor(248,250,252);pdf.roundedRect(M,y,CW,28,2,2,'F');
-    pdf.setFont('helvetica','normal');pdf.setFontSize(8.5);pdf.setTextColor(...gray);pdf.text('Amount Charged',M+4,y+7);pdf.text('Amount Already Paid',M+4,y+13);
-    pdf.setFont('helvetica','bold');pdf.setTextColor(...ink);pdf.text(cash(invoice.totalAmount),W-M-4,y+7,{align:'right'});
-    pdf.setTextColor(5,150,105);pdf.text(cash(invoice.amountPaid),W-M-4,y+13,{align:'right'});
-    pdf.setTextColor(...blue);pdf.setFontSize(10);pdf.text('Outstanding Balance',M+4,y+22);pdf.text(cash(invoice.outstandingBalance),W-M-4,y+22,{align:'right'});y+=34;
+    if(invoice.notes){const lines=pdf.splitTextToSize(invoice.notes,CW-10),h=12+lines.length*5;ensure(h+8);pdf.setDrawColor(226,232,240);pdf.setFillColor(255,255,255);pdf.roundedRect(M,y,CW,h,2,2,'FD');pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.setFontSize(10);pdf.text('Notes & Terms',M+5,y+7);pdf.setFont('helvetica','normal');pdf.setTextColor(...gray);pdf.setFontSize(9);pdf.text(lines,M+5,y+13);y+=h+9;}
 
-    if(invoice.notes){const lines=pdf.splitTextToSize(invoice.notes,CW-8),h=8+lines.length*4.2;space(h);pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.setFontSize(8.5);pdf.text('Notes & Terms',M+2,y+3);pdf.setFont('helvetica','normal');pdf.setTextColor(...gray);pdf.setFontSize(8);pdf.text(lines,M+2,y+8);y+=h+5;}
-
-    space(29);pdf.setDrawColor(191,219,254);pdf.setFillColor(239,246,255);pdf.roundedRect(M,y,CW,27,2,2,'FD');
-    pdf.setTextColor(...blue);pdf.setFont('helvetica','bold');pdf.setFontSize(8.5);pdf.text('PAYMENT INFORMATION',M+4,y+6);
-    pdf.setTextColor(...gray);pdf.setFont('helvetica','normal');pdf.setFontSize(7.5);pdf.text('Account Name',M+4,y+12);pdf.text('Bank',M+4,y+17);pdf.text('Account Number',M+4,y+22);
-    pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.text(settings.bankAccountName||'Contact VISIBYL Technologies',M+34,y+12);pdf.text(settings.bankName||'Bank details to be confirmed',M+34,y+17);pdf.text(settings.bankAccountNumber||'Please contact us for account number',M+34,y+22);
-    const pages=pdf.getNumberOfPages();for(let p=1;p<=pages;p++){pdf.setPage(p);pdf.setDrawColor(226,232,240);pdf.line(M,H-12,W-M,H-12);pdf.setFont('helvetica','normal');pdf.setFontSize(6.8);pdf.setTextColor(...gray);pdf.text('VISIBYL Technologies | www.visibyltechnologies.biz | contact@visibyltechnologies.biz',W/2,H-7,{align:'center'});pdf.text(`Page ${p} of ${pages}`,W-M,H-7,{align:'right'});}
+    ensure(38);pdf.setDrawColor(191,219,254);pdf.setFillColor(239,246,255);pdf.roundedRect(M,y,CW,34,2,2,'FD');
+    pdf.setTextColor(...blue);pdf.setFont('helvetica','bold');pdf.setFontSize(10);pdf.text('PAYMENT INFORMATION',M+5,y+8);
+    pdf.setTextColor(...gray);pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.text('Account Name',M+5,y+16);pdf.text('Bank',M+5,y+22);pdf.text('Account Number',M+5,y+28);
+    pdf.setTextColor(...ink);pdf.setFont('helvetica','bold');pdf.text(settings.bankAccountName||'VISIBYL Technologies',M+38,y+16);pdf.text(settings.bankName||'Bank details to be confirmed',M+38,y+22);pdf.text(settings.bankAccountNumber||'Please contact us for account number',M+38,y+28);
+    const pages=pdf.getNumberOfPages();for(let p=1;p<=pages;p++){pdf.setPage(p);pdf.setDrawColor(226,232,240);pdf.line(M,H-15,W-M,H-15);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(...gray);pdf.text('VISIBYL Technologies  |  contact@visibyltechnologies.biz  |  www.visibyltechnologies.biz',W/2,H-9,{align:'center'});pdf.text(`Page ${p} of ${pages}`,W-M,H-9,{align:'right'});}
     return pdf;
   };
   const handleDownloadPdf = async () => {
