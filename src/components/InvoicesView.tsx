@@ -321,34 +321,19 @@ export const InvoicesView: React.FC<{ initialSelectedId?: string | null }> = ({ 
                   <button
                     key={inv.id}
                     onClick={() => setSelectedInvoice(inv)}
-                    className={`w-full text-left p-4 transition-colors ${
-                      active ? 'bg-[#F0F5FF]' : 'hover:bg-slate-50'
-                    }`}
+                    className={`w-full text-left px-4 py-3.5 transition-colors ${active ? 'bg-[#F0F5FF]' : 'hover:bg-slate-50'}`}
+                    aria-label={`Open invoice ${inv.invoiceNumber} for ${inv.customerBusinessName || inv.customerName}`}
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono-tabular font-bold text-[#0144D8]">{inv.invoiceNumber}</span>
-                      <span
-                        className={`font-semibold ${
-                          inv.status === 'Paid'
-                            ? 'text-emerald-700'
-                            : inv.status === 'Overdue'
-                              ? 'text-red-700'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        {inv.status}
-                      </span>
-                    </div>
-                    <p className="text-sm font-bold text-slate-900 mt-1 truncate">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
                       {inv.customerBusinessName || inv.customerName}
                     </p>
-                    <div className="mt-1.5 flex items-center justify-between text-xs font-mono-tabular text-slate-600">
-                      <span>Total: {formatNaira(inv.totalAmount)}</span>
-                      <span>Bal: {formatNaira(inv.outstandingBalance)}</span>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-xs font-bold text-[#0144D8]">{inv.invoiceNumber}</span>
+                      <span className="text-[11px] text-slate-500">View invoice <span aria-hidden="true">→</span></span>
                     </div>
                   </button>
                 );
-              })}
+              })}}
             </div>
           )}
         </div>
