@@ -7,6 +7,7 @@ import {
   Unsubscribe,
   where,
   writeBatch,
+  setDoc,
   updateDoc,
   deleteDoc,
 } from 'firebase/firestore';
