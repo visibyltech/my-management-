@@ -350,7 +350,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.id) &&
         data.formCode is string && data.formCode.size() <= 40 &&
-        isValidId(data.customerId) &&
+        (data.customerId == '' || isValidId(data.customerId)) &&
         (!('customerCode' in data) || (data.customerCode is string && data.customerCode.size() <= 32)) &&
         data.customerEmail is string && data.customerEmail.size() <= 160 &&
         (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128)) &&
