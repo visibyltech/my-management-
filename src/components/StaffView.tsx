@@ -164,7 +164,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
       <button onClick={() => setSelectedStaff(null)} className="text-sm font-semibold text-[#0144D8]">← Back to Team & Workforce</button>
       <div className="bg-white border border-slate-200 rounded-2xl p-5"><p className="text-[10px] uppercase tracking-widest text-[#0144D8] font-bold">VISIBYL TECHNOLOGIES · STAFF PROFILE</p><h2 className="text-2xl font-bold text-slate-950 mt-2">{profile.fullName}</h2><p className="text-sm text-slate-500">{profile.position} · {profile.department}</p></div>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden"><table className="w-full text-sm"><tbody className="divide-y divide-slate-100">{rows.map(([label, value]) => <tr key={label}><th className="text-left p-4 w-2/5 text-slate-500 font-semibold bg-slate-50">{label}</th><td className="p-4 text-slate-900">{value}</td></tr>)}</tbody></table></div>
-      {isSuperAdmin && <button onClick={() => { setSelectedStaff(null); openEditStaff(profile); }} className="px-4 py-2.5 rounded-lg bg-[#0144D8] text-white text-sm font-semibold">Manage Staff Record</button>}
+      {isSuperAdmin && <button onClick={() => { setSelectedStaff(null); openEditStaff(profile); }} className="px-4 py-2.5 rounded-lg bg-[#0144D8] text-white text-sm font-semibold">Manage Permissions & Staff Details</button>}
       <section className="rounded-2xl border bg-white p-4 space-y-3">
         <h3 className="font-bold">Closed deals & commission</h3>
         <p className="text-sm">Total accrued: <b>{formatNaira(commissions.filter(c=>c.salesRepUid===profile.uid).reduce((sum,c)=>sum+c.commissionAmount,0))}</b> · Outstanding: <b className="text-amber-700">{formatNaira(commissions.filter(c=>c.salesRepUid===profile.uid).reduce((sum,c)=>sum+c.commissionAmount-(c.amountPaid??(c.payoutStatus==='paid'?c.commissionAmount:0)),0))}</b></p>
@@ -524,7 +524,7 @@ export const StaffView: React.FC<StaffViewProps> = ({ initialSelectedUid }) => {
           <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Manage Staff Access</h3>
+                <h3 className="text-base font-bold text-slate-900">Manage Staff Permissions</h3>
                 <p className="text-xs text-slate-500">{editingStaff.fullName} · {editingStaff.staffCode}</p>
               </div>
               <button onClick={() => setEditingStaff(null)} className="p-2 rounded-lg text-slate-400 hover:bg-slate-100">
