@@ -779,7 +779,7 @@ service cloud.firestore {
       allow list: if isAdmin() || isFinance() ||
         (isSales() && resource.data.salesRepUid == request.auth.uid) ||
         (isSignedIn() && resource.data.customerEmail == authEmail());
-      allow create: if isValidId(invoiceId) && (isAdmin() || isFinance() || isSales()) && isValidInvoice(incoming()) && incoming().id == invoiceId && incoming().createdByUid == request.auth.uid && (
+      allow create: if isValidId(invoiceId) && isActiveStaff() && isValidInvoice(incoming()) && incoming().id == invoiceId && incoming().createdByUid == request.auth.uid && (
         (incoming().customerId == '' && (!('projectId' in incoming()) || incoming().projectId == '')) ||
         (isValidId(incoming().customerId) && exists(/databases/$(database)/documents/customers/$(incoming().customerId)))
       );
